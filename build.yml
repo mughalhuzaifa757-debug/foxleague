@@ -1,0 +1,42 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.3"
+
+jobs:
+  android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - name: Get the project files
+        uses: actions/checkout@v4
+
+      - name: Set up Godot export templates and Android settings
+        run: |
+          mkdir -v -p ~/.local/share/godot/export_templates/
+          mkdir -v -p ~/.config/
+          if [ "$HOME" != "/root" ]; then
+            cp -r /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/
+            cp -r /root/.config/godot ~/.config/
+          fi
+
+      - name: Import the project
+        run: godot --headless --verbose --editor --quit || true
+
+      - name: Export the APK
+        run: |
+          mkdir -v -p build
+          godot --headless --verbose --export-debug "Android" build/foxleague.apk
+
+      - name: Save the APK so it can be downloaded
+        uses: actions/upload-artifact@v4
+        with:
+          name: FOX-League-APK
+          path: build/foxleague.apk
