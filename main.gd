@@ -46,6 +46,11 @@ func _ready() -> void:
     Settings.settings_changed.connect(_apply_graphics)
     _apply_graphics()
     Settings.start_benchmark()
+    if "autotest" in OS.get_cmdline_user_args():
+        Settings.bench_done = true
+        var at = load("res://autotest.gd")
+        if at != null:
+            add_child(at.new())
     if not Assets.ok:
         screens.lbl_bench.text = "Note: asset packs missing, players are simple shapes."
 

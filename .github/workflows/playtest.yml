@@ -1,0 +1,43 @@
+name: Playtest screenshots
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  playtest:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install a virtual screen
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 mesa-vulkan-drivers libegl1 git || true
+
+      - name: Import the project
+        run: godot --headless --editor --quit > import.log 2>&1 || true
+
+      - name: Play the game on a virtual screen
+        run: |
+          mkdir -p shots
+          export SHOT_DIR=$PWD/shots
+          timeout 240 xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --audio-driver Dummy --resolution 1600x720 --fixed-fps 20 -- autotest > shots/run.log 2>&1 || true
+          cat shots/run.log | tail -80
+
+      - name: Save screenshots to a branch
+        run: |
+          git config --global --add safe.directory "$PWD"
+          git config user.name "playtest"
+          git config user.email "playtest@example.com"
+          git checkout --orphan playtest-shots
+          git rm -rf --cached . > /dev/null 2>&1 || true
+          git add -f shots
+          git commit -q -m "playtest shots"
+          git push -f origin playtest-shots
