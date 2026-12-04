@@ -1,0 +1,553 @@
+extends Control
+## Menus: main menu, team select (scroll and pick), line-up, match setup, settings.
+
+signal start_match(cfg)
+signal settings_applied
+
+const UI := preload("res://ui_kit.gd")
+
+var cfg: Dictionary = {}
+var panels: Dictionary = {}
+var team_step: int = 0
+var picked_team: int = 0
+var card_group := ButtonGroup.new()
+var lbl_team_title: Label
+var team_cards: Array = []
+var btn_team_next: Button
+var lineup_box: VBoxContainer
+var user_order: Array = []
+var opt_overs: OptionButton
+var opt_pitch: OptionButton
+var opt_weather: OptionButton
+var opt_moon: OptionButton
+var lbl_pitch_desc: Label
+var lbl_weather_desc: Label
+var lbl_setup_title: Label
+var lbl_bench: Label
+var lbl_device: Label
+var lbl_lock: Label
+var lbl_rec: Label
+var chk_music: CheckButton
+var chk_sfx: CheckButton
+var chk_shadows: CheckButton
+var sld_master: HSlider
+var sld_music: HSlider
+var opt_preset: OptionButton
+var opt_fps: OptionButton
+var opt_batcam: OptionButton
+var opt_bowlcam: OptionButton
+var settings_return: String = "menu"
+var moon_row: Control
+
+
+func _ready() -> void:
+    set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _build_menu()
+    _build_team_select()
+    _build_lineup()
+    _build_setup()
+    _build_settings()
+    Settings.settings_changed.connect(_on_settings_changed)
+    show_panel("menu")
+
+
+func show_panel(name: String) -> void:
+    for k in panels.keys():
+        panels[k].visible = (k == name)
+    if name == "settings":
+        _refresh_settings()
+    visible = name != ""
+
+
+func hide_all() -> void:
+    for k in panels.keys():
+        panels[k].visible = false
+
+
+func _process(_d: float) -> void:
+    if panels.has("menu") and panels["menu"].visible:
+        if Settings.bench_active:
+            lbl_bench.text = "Checking your phone's speed (a few seconds)..."
+        elif Settings.bench_message != "":
+            lbl_bench.text = Settings.bench_message
+        else:
+            lbl_bench.text = "Graphics: %s" % Settings.PRESET_NAMES[Settings.preset]
+
+
+# ------------------------------------------------------------------ menu
+
+func _build_menu() -> void:
+    var d: Dictionary = UI.make_panel(self, 600.0)
+    panels["menu"] = d["panel"]
+    var box: VBoxContainer = d["box"]
+    box.add_child(UI.label("FOX League", 46, UI.ACCENT))
+    box.add_child(UI.label("Build 2 - full T20 match", 22))
+    lbl_bench = UI.wrap_label("", 20, 540.0)
+    box.add_child(lbl_bench)
+    box.add_child(UI.button("Play match", _on_play, 540.0, 66.0))
+    box.add_child(UI.button("Settings", _on_settings_from_menu, 540.0, 66.0))
+    if not Assets.ok:
+        box.add_child(UI.wrap_label("Warning: the character packs did not load, so simple shapes will be used.", 20, 540.0))
+
+
+func _on_play() -> void:
+    team_step = 0
+    cfg = {}
+    _refresh_team_select()
+    show_panel("teams")
+
+
+func _on_settings_from_menu() -> void:
+    settings_return = "menu"
+    show_panel("settings")
+
+
+# ------------------------------------------------------------------ team select
+
+func _build_team_select() -> void:
+    var d: Dictionary = UI.make_panel(self, 1200.0)
+    panels["teams"] = d["panel"]
+    var box: VBoxContainer = d["box"]
+    lbl_team_title = UI.label("Choose your team", 36, UI.ACCENT)
+    box.add_child(lbl_team_title)
+    var scroll := ScrollContainer.new()
+    scroll.custom_minimum_size = Vector2(1150, 350)
+    scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    box.add_child(scroll)
+    var hb := HBoxContainer.new()
+    hb.add_theme_constant_override("separation", 16)
+    scroll.add_child(hb)
+    for i in Data.TEAMS.size():
+        var t: Dictionary = Data.TEAMS[i]
+        var card := Button.new()
+        card.toggle_mode = true
+        card.button_group = card_group
+        card.custom_minimum_size = Vector2(240, 330)
+        card.toggled.connect(_on_card_toggled.bind(i))
+        var vb := VBoxContainer.new()
+        vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+        vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        vb.alignment = BoxContainer.ALIGNMENT_CENTER
+        vb.add_theme_constant_override("separation", 6)
+        var tr := TextureRect.new()
+        tr.texture = Assets.logo(String(t["id"]))
+        tr.custom_minimum_size = Vector2(170, 170)
+        tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+        tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        tr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+        vb.add_child(tr)
+        var nm := UI.label(String(t["name"]), 30)
+        nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        vb.add_child(nm)
+        var sq: Array = Data.squads[t["id"]]
+        var ordr: Array = Data.auto_order(sq)
+        var best_bat: Dictionary = ordr[0]
+        var bowlers: Array = Data.bowlers_of(sq)
+        bowlers.sort_custom(func(a, b): return float(a["bowl"]) > float(b["bowl"]))
+        var rt := UI.label("Rating %d" % int(t["rating"]), 22, Color(0.8, 0.9, 1.0))
+        rt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        rt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        vb.add_child(rt)
+        var st := UI.label("Bat: %s\nBowl: %s" % [best_bat["name"], bowlers[0]["name"]], 16, Color(0.75, 0.78, 0.85))
+        st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        vb.add_child(st)
+        card.add_child(vb)
+        hb.add_child(card)
+        team_cards.append(card)
+    var row := UI.hbox(box)
+    row.add_child(UI.button("Back", _on_team_back, 200.0))
+    btn_team_next = UI.button("Select", _on_team_next, 300.0)
+    row.add_child(btn_team_next)
+
+
+func _refresh_team_select() -> void:
+    if team_step == 0:
+        lbl_team_title.text = "Choose your team"
+    else:
+        lbl_team_title.text = "Choose your opponent"
+    picked_team = -1
+    for i in team_cards.size():
+        var c: Button = team_cards[i]
+        c.set_pressed_no_signal(false)
+        c.disabled = (team_step == 1 and i == int(cfg["user_team"]))
+    btn_team_next.disabled = true
+
+
+func _on_card_toggled(on: bool, i: int) -> void:
+    if on:
+        picked_team = i
+        btn_team_next.disabled = false
+
+
+func _on_team_back() -> void:
+    if team_step == 1:
+        team_step = 0
+        _refresh_team_select()
+    else:
+        show_panel("menu")
+
+
+func _on_team_next() -> void:
+    if picked_team < 0:
+        return
+    if team_step == 0:
+        cfg["user_team"] = picked_team
+        team_step = 1
+        _refresh_team_select()
+    else:
+        cfg["opp_team"] = picked_team
+        var tid: String = Data.TEAMS[int(cfg["user_team"])]["id"]
+        user_order = Data.auto_order(Data.squads[tid])
+        _refresh_lineup()
+        show_panel("lineup")
+
+
+# ------------------------------------------------------------------ line-up
+
+func _build_lineup() -> void:
+    var d: Dictionary = UI.make_panel(self, 1180.0)
+    panels["lineup"] = d["panel"]
+    var box: VBoxContainer = d["box"]
+    box.add_child(UI.label("Playing XI and batting order", 34, UI.ACCENT))
+    box.add_child(UI.wrap_label("Best batters open, the wicketkeeper bats near the end of the middle order, fast bowlers bat last. Use the arrows to change it, or press Auto setup.", 18, 1120.0))
+    var scroll := ScrollContainer.new()
+    scroll.custom_minimum_size = Vector2(1140, 380)
+    box.add_child(scroll)
+    lineup_box = VBoxContainer.new()
+    lineup_box.add_theme_constant_override("separation", 4)
+    lineup_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    scroll.add_child(lineup_box)
+    var row := UI.hbox(box)
+    row.add_child(UI.button("Back", _on_lineup_back, 160.0))
+    row.add_child(UI.button("Auto setup", _on_auto_order, 240.0))
+    row.add_child(UI.button("Next", _on_lineup_next, 240.0))
+
+
+func _role_text(p: Dictionary) -> String:
+    var r: String = String(p["role"])
+    if r == "bat":
+        return "Batter"
+    if r == "wk":
+        return "Keeper"
+    if r == "ar":
+        return "All-rounder"
+    if r == "fast":
+        return "Fast bowler"
+    return "Spinner"
+
+
+func _refresh_lineup() -> void:
+    for c in lineup_box.get_children():
+        c.queue_free()
+    for i in user_order.size():
+        var p: Dictionary = user_order[i]
+        var r := HBoxContainer.new()
+        r.add_theme_constant_override("separation", 10)
+        r.add_child(_cell("%d" % (i + 1), 40))
+        var nm: String = String(p["name"])
+        if p["captain"]:
+            nm += " (C)"
+        r.add_child(_cell(nm, 290))
+        r.add_child(_cell(_role_text(p), 170))
+        r.add_child(_cell("BAT %d" % int(p["bat"]), 120))
+        r.add_child(_cell("BOWL %d" % int(p["bowl"]), 130))
+        var bt: String = String(p["btype"])
+        var bl: String = "-"
+        if bt != "":
+            bl = String(Data.BOWL_TYPES[bt]["label"])
+        r.add_child(_cell(bl, 190))
+        var up := UI.button("Up", _on_move.bind(i, -1), 80.0, 44.0)
+        up.disabled = i == 0
+        r.add_child(up)
+        var dn := UI.button("Down", _on_move.bind(i, 1), 100.0, 44.0)
+        dn.disabled = i == user_order.size() - 1
+        r.add_child(dn)
+        lineup_box.add_child(r)
+
+
+func _cell(text: String, w: float) -> Label:
+    var l := UI.label(text, 21)
+    l.custom_minimum_size = Vector2(w, 0)
+    return l
+
+
+func _on_move(i: int, d: int) -> void:
+    var j: int = i + d
+    if j < 0 or j >= user_order.size():
+        return
+    var tmp: Dictionary = user_order[i]
+    user_order[i] = user_order[j]
+    user_order[j] = tmp
+    _refresh_lineup()
+
+
+func _on_auto_order() -> void:
+    var tid: String = Data.TEAMS[int(cfg["user_team"])]["id"]
+    user_order = Data.auto_order(Data.squads[tid])
+    _refresh_lineup()
+
+
+# ------------------------------------------------------------------ match setup
+
+func _build_setup() -> void:
+    var d: Dictionary = UI.make_panel(self, 1000.0)
+    panels["setup"] = d["panel"]
+    var box: VBoxContainer = d["box"]
+    lbl_setup_title = UI.label("Match setup", 34, UI.ACCENT)
+    box.add_child(lbl_setup_title)
+    opt_overs = OptionButton.new()
+    for o in Data.OVER_CHOICES:
+        opt_overs.add_item("%d overs" % int(o))
+    opt_overs.select(clampi(Settings.overs_i, 0, Data.OVER_CHOICES.size() - 1))
+    UI.row(box, "Match length", opt_overs)
+    opt_pitch = OptionButton.new()
+    for p in Data.PITCHES:
+        opt_pitch.add_item(String(p["name"]))
+    opt_pitch.select(clampi(Settings.pitch_i, 0, Data.PITCHES.size() - 1))
+    opt_pitch.item_selected.connect(_on_desc_change)
+    UI.row(box, "Pitch", opt_pitch)
+    lbl_pitch_desc = UI.wrap_label("", 19, 940.0)
+    box.add_child(lbl_pitch_desc)
+    opt_weather = OptionButton.new()
+    for w in Data.WEATHERS:
+        opt_weather.add_item(String(w["name"]))
+    opt_weather.select(clampi(Settings.weather_i, 0, Data.WEATHERS.size() - 1))
+    opt_weather.item_selected.connect(_on_desc_change)
+    UI.row(box, "Weather", opt_weather)
+    lbl_weather_desc = UI.wrap_label("", 19, 940.0)
+    box.add_child(lbl_weather_desc)
+    opt_moon = OptionButton.new()
+    for m in Data.MOON_PHASES:
+        opt_moon.add_item(String(m))
+    opt_moon.select(1)
+    var mr := HBoxContainer.new()
+    mr.add_theme_constant_override("separation", 12)
+    var ml := UI.label("Moon", 22)
+    ml.custom_minimum_size = Vector2(240, 0)
+    mr.add_child(ml)
+    mr.add_child(opt_moon)
+    box.add_child(mr)
+    moon_row = mr
+    var row := UI.hbox(box)
+    row.add_child(UI.button("Back", _on_setup_back, 180.0))
+    row.add_child(UI.button("Go to the toss", _on_go_toss, 340.0, 64.0))
+    _update_desc()
+
+
+func _refresh_setup() -> void:
+    _update_desc()
+
+
+func _update_desc() -> void:
+    var p: Dictionary = Data.PITCHES[opt_pitch.selected]
+    lbl_pitch_desc.text = "%s\n%s" % [p["desc"], Data.pitch_rating_text(p)]
+    var w: Dictionary = Data.WEATHERS[opt_weather.selected]
+    var wt := ""
+    if w["id"] == "sunny":
+        wt = "Bright sun that moves across the sky during the match. Less swing."
+    elif w["id"] == "cloudy":
+        wt = "Overcast. The ball swings a lot for fast bowlers."
+    elif w["id"] == "rainy":
+        wt = "Rain and clouds. Wet outfield is slower, ball swings and skids."
+    else:
+        wt = "Floodlights are on, with a moon in the sky. Dew can make the ball skid later."
+    lbl_weather_desc.text = wt
+    moon_row.visible = bool(w["night"])
+
+
+func _on_go_toss() -> void:
+    Settings.overs_i = opt_overs.selected
+    Settings.pitch_i = opt_pitch.selected
+    Settings.weather_i = opt_weather.selected
+    Settings.save()
+    cfg["overs"] = int(Data.OVER_CHOICES[opt_overs.selected])
+    cfg["pitch"] = Data.PITCHES[opt_pitch.selected]
+    cfg["weather"] = Data.WEATHERS[opt_weather.selected]
+    cfg["moon"] = opt_moon.selected
+    cfg["user_order"] = user_order.duplicate()
+    var oid: String = Data.TEAMS[int(cfg["opp_team"])]["id"]
+    cfg["opp_order"] = Data.auto_order(Data.squads[oid])
+    hide_all()
+    start_match.emit(cfg)
+
+
+# ------------------------------------------------------------------ settings
+
+func _build_settings() -> void:
+    var d: Dictionary = UI.make_panel(self, 960.0)
+    panels["settings"] = d["panel"]
+    var box: VBoxContainer = d["box"]
+    box.add_child(UI.label("Settings", 34, UI.ACCENT))
+    var scroll := ScrollContainer.new()
+    scroll.custom_minimum_size = Vector2(920, 380)
+    box.add_child(scroll)
+    var inner := VBoxContainer.new()
+    inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    inner.add_theme_constant_override("separation", 10)
+    scroll.add_child(inner)
+
+    chk_music = CheckButton.new()
+    chk_music.toggled.connect(_on_music)
+    UI.row(inner, "Music", chk_music)
+    chk_sfx = CheckButton.new()
+    chk_sfx.toggled.connect(_on_sfx)
+    UI.row(inner, "Sound effects", chk_sfx)
+    sld_master = HSlider.new()
+    sld_master.max_value = 1.0
+    sld_master.step = 0.05
+    sld_master.custom_minimum_size = Vector2(400, 30)
+    sld_master.value_changed.connect(_on_master)
+    UI.row(inner, "Game volume", sld_master)
+    sld_music = HSlider.new()
+    sld_music.max_value = 1.0
+    sld_music.step = 0.05
+    sld_music.custom_minimum_size = Vector2(400, 30)
+    sld_music.value_changed.connect(_on_musicvol)
+    UI.row(inner, "Music volume", sld_music)
+    opt_preset = OptionButton.new()
+    for n in Settings.PRESET_NAMES:
+        opt_preset.add_item(n)
+    opt_preset.item_selected.connect(_on_preset)
+    UI.row(inner, "Graphics", opt_preset)
+    chk_shadows = CheckButton.new()
+    chk_shadows.toggled.connect(_on_shadows)
+    UI.row(inner, "Shadows", chk_shadows)
+    opt_fps = OptionButton.new()
+    opt_fps.add_item("30 FPS")
+    opt_fps.add_item("60 FPS")
+    opt_fps.item_selected.connect(_on_fps)
+    UI.row(inner, "Frame rate", opt_fps)
+    opt_batcam = OptionButton.new()
+    opt_bowlcam = OptionButton.new()
+    for n in Settings.CAM_NAMES:
+        opt_batcam.add_item(n)
+        opt_bowlcam.add_item(n)
+    opt_batcam.item_selected.connect(_on_batcam)
+    opt_bowlcam.item_selected.connect(_on_bowlcam)
+    UI.row(inner, "Camera when batting", opt_batcam, 300.0)
+    UI.row(inner, "Camera when bowling", opt_bowlcam, 300.0)
+    lbl_lock = UI.wrap_label("", 20, 880.0)
+    inner.add_child(lbl_lock)
+    lbl_rec = UI.wrap_label("", 20, 880.0)
+    inner.add_child(lbl_rec)
+    lbl_device = UI.wrap_label("", 20, 880.0)
+    inner.add_child(lbl_device)
+    var row := UI.hbox(box)
+    row.add_child(UI.button("Use recommended", _on_recommended, 300.0))
+    row.add_child(UI.button("Back", _on_settings_back, 200.0))
+
+
+func _on_settings_back() -> void:
+    settings_applied.emit()
+    if settings_return == "pause":
+        hide_all()
+        visible = false
+        settings_closed.emit()
+    else:
+        show_panel("menu")
+
+
+signal settings_closed
+
+
+func open_settings_from_pause() -> void:
+    settings_return = "pause"
+    visible = true
+    show_panel("settings")
+
+
+func _on_settings_changed() -> void:
+    if panels.has("settings") and panels["settings"].visible:
+        _refresh_settings()
+    settings_applied.emit()
+
+
+func _refresh_settings() -> void:
+    chk_music.set_pressed_no_signal(Settings.music_on)
+    chk_sfx.set_pressed_no_signal(Settings.sfx_on)
+    sld_master.set_value_no_signal(Settings.master_volume)
+    sld_music.set_value_no_signal(Settings.music_volume)
+    opt_preset.select(Settings.preset)
+    for i in 3:
+        opt_preset.set_item_disabled(i, i > Settings.max_preset)
+    chk_shadows.set_pressed_no_signal(Settings.shadows)
+    chk_shadows.disabled = Settings.preset == 0
+    opt_fps.select(0 if Settings.fps_cap == 30 else 1)
+    opt_fps.set_item_disabled(1, Settings.max_preset == 0)
+    opt_batcam.select(Settings.bat_cam)
+    opt_bowlcam.select(Settings.bowl_cam)
+    if Settings.max_preset < 2:
+        lbl_lock.text = "Higher graphics options are locked because this phone cannot run them smoothly."
+    else:
+        lbl_lock.text = "All graphics options are available on this phone."
+    lbl_rec.text = "Recommended for this phone: %s graphics." % Settings.PRESET_NAMES[Settings.recommended]
+    lbl_device.text = Settings.device_text
+
+
+func _on_lineup_back() -> void:
+    team_step = 1
+    show_panel("teams")
+
+
+func _on_lineup_next() -> void:
+    _refresh_setup()
+    show_panel("setup")
+
+
+func _on_setup_back() -> void:
+    show_panel("lineup")
+
+
+func _on_desc_change(_i: int) -> void:
+    _update_desc()
+
+
+func _on_music(v: bool) -> void:
+    Settings.music_on = v
+    Settings.save()
+
+
+func _on_sfx(v: bool) -> void:
+    Settings.sfx_on = v
+    Settings.save()
+
+
+func _on_master(v: float) -> void:
+    Settings.master_volume = v
+    Settings.save()
+    settings_applied.emit()
+
+
+func _on_musicvol(v: float) -> void:
+    Settings.music_volume = v
+    Settings.save()
+
+
+func _on_batcam(i: int) -> void:
+    Settings.bat_cam = i
+    Settings.save()
+
+
+func _on_bowlcam(i: int) -> void:
+    Settings.bowl_cam = i
+    Settings.save()
+
+
+func _on_preset(i: int) -> void:
+    Settings.set_preset(i)
+
+
+func _on_shadows(v: bool) -> void:
+    Settings.set_shadows(v)
+
+
+func _on_fps(i: int) -> void:
+    Settings.set_fps(30 if i == 0 else 60)
+
+
+func _on_recommended() -> void:
+    Settings.use_recommended()

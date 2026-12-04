@@ -5,6 +5,7 @@ signal settings_changed
 
 const SAVE_PATH := "user://fox_settings.cfg"
 const PRESET_NAMES := ["Low", "Medium", "High"]
+const CAM_NAMES := ["Broadcast (behind bowler)", "Behind batter", "Side on", "Stump cam (low)"]
 
 var music_on: bool = true
 var sfx_on: bool = true
@@ -13,6 +14,11 @@ var music_volume: float = 0.7
 var preset: int = 0
 var shadows: bool = false
 var fps_cap: int = 30
+var bat_cam: int = 0
+var bowl_cam: int = 0
+var pitch_i: int = 0
+var weather_i: int = 0
+var overs_i: int = 1
 
 var max_preset: int = 0
 var recommended: int = 0
@@ -79,6 +85,11 @@ func _load() -> void:
     preset = clampi(int(cf.get_value("gfx", "preset", recommended)), 0, max_preset)
     shadows = bool(cf.get_value("gfx", "shadows", false)) and preset > 0
     fps_cap = int(cf.get_value("gfx", "fps_cap", 30))
+    bat_cam = clampi(int(cf.get_value("camera", "bat_cam", 0)), 0, 3)
+    bowl_cam = clampi(int(cf.get_value("camera", "bowl_cam", 0)), 0, 3)
+    pitch_i = int(cf.get_value("match", "pitch_i", 0))
+    weather_i = int(cf.get_value("match", "weather_i", 0))
+    overs_i = int(cf.get_value("match", "overs_i", 1))
     if fps_cap != 60:
         fps_cap = 30
     if fps_cap == 60 and max_preset == 0:
@@ -96,6 +107,11 @@ func save() -> void:
     cf.set_value("gfx", "preset", preset)
     cf.set_value("gfx", "shadows", shadows)
     cf.set_value("gfx", "fps_cap", fps_cap)
+    cf.set_value("camera", "bat_cam", bat_cam)
+    cf.set_value("camera", "bowl_cam", bowl_cam)
+    cf.set_value("match", "pitch_i", pitch_i)
+    cf.set_value("match", "weather_i", weather_i)
+    cf.set_value("match", "overs_i", overs_i)
     cf.save(SAVE_PATH)
 
 

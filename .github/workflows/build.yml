@@ -1,4 +1,4 @@
-name: build.yml
+name: Build APK
 
 on:
   push:
@@ -27,8 +27,14 @@ jobs:
             cp -r /root/.config/godot ~/.config/
           fi
 
-      - name: Import the project
-        run: godot --headless --verbose --editor --quit || true
+      - name: Import the project and check the scripts
+        run: |
+          godot --headless --editor --quit 2>&1 | tee import.log || true
+          if grep -E "Parse Error|SCRIPT ERROR|Compile Error" import.log; then
+            echo "::error::Script errors found. Open this step and copy the lines that say Parse Error."
+            grep -E -A2 "Parse Error|SCRIPT ERROR|Compile Error" import.log | head -60
+            exit 1
+          fi
 
       - name: Export the APK
         run: |

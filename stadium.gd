@@ -1,0 +1,552 @@
+extends Node3D
+## The stadium: grass, pitch, stumps, stands, crowd, pavilion, sky, moving sun, moon, floodlights, clouds, rain.
+
+const BOUNDARY := 62.0
+const STUMP_Z := 10.06
+
+const GROUND_SHADER := """
+shader_type spatial;
+uniform vec3 c1 = vec3(0.16, 0.45, 0.18);
+uniform vec3 c2 = vec3(0.21, 0.53, 0.22);
+uniform float wet = 0.0;
+varying vec3 wp;
+float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+    float stripe = step(0.5, fract(wp.x / 6.0));
+    vec3 col = mix(c1, c2, stripe);
+    float n = h(floor(wp.xz * 2.0));
+    col *= 0.92 + 0.14 * n;
+    col *= 1.0 - wet * 0.25;
+    ALBEDO = col;
+    ROUGHNESS = 1.0;
+}
+"""
+
+const PITCH_SHADER := """
+shader_type spatial;
+uniform vec3 base = vec3(0.7, 0.6, 0.42);
+uniform float wear = 0.2;
+uniform float grass = 0.0;
+uniform float wet = 0.0;
+varying vec3 wp;
+float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+    vec3 col = base;
+    float n = h(floor(wp.xz * 8.0));
+    col *= 0.93 + 0.1 * n;
+    float crack = smoothstep(0.93, 1.0, abs(sin(wp.x * 38.0 + sin(wp.z * 5.0) * 3.0)));
+    col = mix(col, col * 0.55, crack * wear);
+    col = mix(col, vec3(0.28, 0.5, 0.2), grass * (0.35 + 0.3 * n));
+    col *= 1.0 - wet * 0.3;
+    float az = abs(wp.z);
+    float line = 0.0;
+    if (abs(az - 8.84) < 0.025 || abs(az - 10.06) < 0.025) line = 1.0;
+    if (abs(abs(wp.x) - 1.32) < 0.025 && az > 8.84 && az < 11.0) line = 1.0;
+    col = mix(col, vec3(0.95), line);
+    ALBEDO = col;
+    ROUGHNESS = 1.0;
+}
+"""
+
+const MOON_SHADER := """
+shader_type spatial;
+render_mode unshaded;
+uniform vec3 light_dir = vec3(1.0, 0.0, 0.3);
+varying vec3 wn;
+void vertex() { wn = normalize((MODEL_NORMAL_MATRIX * NORMAL)); }
+void fragment() {
+    float l = dot(normalize(wn), normalize(light_dir));
+    float lit = smoothstep(-0.05, 0.1, l);
+    vec3 c = mix(vec3(0.05, 0.06, 0.09), vec3(0.95, 0.93, 0.8), lit);
+    ALBEDO = c;
+}
+"""
+
+const CROWD_SHADER := """
+shader_type spatial;
+uniform float excite = 1.0;
+void vertex() {
+    float ph = float(INSTANCE_ID) * 1.713;
+    VERTEX.y += abs(sin(TIME * 2.5 + ph)) * 0.16 * excite * step(0.5, fract(ph));
+}
+void fragment() {
+    ALBEDO = COLOR.rgb;
+    ROUGHNESS = 1.0;
+}
+"""
+
+var quality: int = 1
+var weather: Dictionary = {}
+var pitch_info: Dictionary = {}
+var sun: DirectionalLight3D
+var env: Environment
+var sky_mat: ProceduralSkyMaterial
+var moon: MeshInstance3D
+var moon_mat: ShaderMaterial
+var rain: GPUParticles3D
+var clouds: Array = []
+var flood_lights: Array = []
+var flood_glow: Array = []
+var crowd_mat: ShaderMaterial
+var seats: Array = []
+var staff_spots: Array = []
+var door := Vector3(-64.0, 0.0, 0.0)
+var ready_spot := Vector3(-66.5, 0.0, 2.5)
+var stumps := {"bat": [], "bowl": []}
+var stump_home := {}
+var is_night: bool = false
+var sun_base_energy: float = 1.0
+
+
+func build(w: Dictionary, p: Dictionary, moon_phase: int) -> void:
+    weather = w
+    pitch_info = p
+    quality = Settings.preset
+    is_night = bool(w["night"])
+    _build_sky_and_light(moon_phase)
+    _build_ground()
+    _build_stumps()
+    _build_stands()
+    _build_pavilion()
+    _build_floodlights()
+    _build_clouds()
+    if bool(w["rain"]):
+        _build_rain()
+    set_progress(0.0)
+
+
+func _mat(c: Color) -> StandardMaterial3D:
+    var m := StandardMaterial3D.new()
+    m.albedo_color = c
+    m.roughness = 1.0
+    return m
+
+
+func _box(size: Vector3, c: Color, pos: Vector3, parent: Node = null) -> MeshInstance3D:
+    var mi := MeshInstance3D.new()
+    var bm := BoxMesh.new()
+    bm.size = size
+    mi.mesh = bm
+    mi.material_override = _mat(c)
+    mi.position = pos
+    if parent == null:
+        add_child(mi)
+    else:
+        parent.add_child(mi)
+    return mi
+
+
+func _build_sky_and_light(moon_phase: int) -> void:
+    env = Environment.new()
+    env.background_mode = Environment.BG_SKY
+    var sky := Sky.new()
+    sky_mat = ProceduralSkyMaterial.new()
+    sky.sky_material = sky_mat
+    env.sky = sky
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    var id: String = String(weather["id"])
+    var top := Color(0.25, 0.5, 0.9)
+    var hor := Color(0.66, 0.8, 0.95)
+    var amb := Color(0.78, 0.8, 0.85)
+    var amb_e: float = 0.75
+    sun_base_energy = 1.1
+    var sun_col := Color(1.0, 0.96, 0.88)
+    if id == "cloudy":
+        top = Color(0.5, 0.55, 0.62)
+        hor = Color(0.72, 0.74, 0.77)
+        sun_base_energy = 0.55
+        amb_e = 0.95
+    elif id == "rainy":
+        top = Color(0.3, 0.33, 0.38)
+        hor = Color(0.46, 0.49, 0.52)
+        sun_base_energy = 0.3
+        amb = Color(0.65, 0.68, 0.72)
+        amb_e = 0.85
+        env.fog_enabled = true
+        env.fog_light_color = Color(0.5, 0.53, 0.56)
+        env.fog_density = 0.006
+    elif id == "night":
+        top = Color(0.015, 0.03, 0.09)
+        hor = Color(0.06, 0.08, 0.17)
+        sun_base_energy = 0.28
+        sun_col = Color(0.6, 0.7, 1.0)
+        amb = Color(0.32, 0.36, 0.55)
+        amb_e = 0.75
+    sky_mat.sky_top_color = top
+    sky_mat.sky_horizon_color = hor
+    sky_mat.ground_horizon_color = hor
+    sky_mat.ground_bottom_color = hor.darkened(0.3)
+    env.ambient_light_color = amb
+    env.ambient_light_energy = amb_e
+    var we := WorldEnvironment.new()
+    we.environment = env
+    add_child(we)
+    sun = DirectionalLight3D.new()
+    sun.light_color = sun_col
+    sun.light_energy = sun_base_energy
+    sun.directional_shadow_max_distance = 70.0
+    sun.shadow_enabled = Settings.shadows
+    if id == "sunny":
+        sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY
+    else:
+        sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+    add_child(sun)
+    if is_night:
+        moon = MeshInstance3D.new()
+        var sm := SphereMesh.new()
+        sm.radius = 7.0
+        sm.height = 14.0
+        sm.radial_segments = 24
+        sm.rings = 12
+        moon.mesh = sm
+        moon_mat = ShaderMaterial.new()
+        var sh := Shader.new()
+        sh.code = MOON_SHADER
+        moon_mat.shader = sh
+        # phase 0 = quarter, 1 = half, 2 = full: light comes from the side, then from the camera side
+        var ld := Vector3(1.0, 0.0, 0.0)
+        if moon_phase == 1:
+            ld = Vector3(0.75, 0.0, 0.65)
+        elif moon_phase == 2:
+            ld = Vector3(0.0, 0.0, 1.0)
+        moon_mat.set_shader_parameter("light_dir", ld)
+        moon.material_override = moon_mat
+        moon.position = Vector3(-60.0, 120.0, -230.0)
+        add_child(moon)
+
+
+func _build_ground() -> void:
+    var ground := PlaneMesh.new()
+    ground.size = Vector2(400.0, 400.0)
+    var gm := ShaderMaterial.new()
+    var gs := Shader.new()
+    gs.code = GROUND_SHADER
+    gm.shader = gs
+    gm.set_shader_parameter("wet", float(weather["wet"]))
+    if is_night:
+        gm.set_shader_parameter("c1", Vector3(0.13, 0.38, 0.16))
+        gm.set_shader_parameter("c2", Vector3(0.17, 0.45, 0.18))
+    var gi := MeshInstance3D.new()
+    gi.mesh = ground
+    gi.material_override = gm
+    add_child(gi)
+
+    var rope := TorusMesh.new()
+    rope.inner_radius = BOUNDARY - 0.25
+    rope.outer_radius = BOUNDARY + 0.25
+    rope.rings = 64
+    rope.ring_segments = 4
+    var ri := MeshInstance3D.new()
+    ri.mesh = rope
+    ri.material_override = _mat(Color(1, 1, 1))
+    ri.position = Vector3(0.0, 0.05, 0.0)
+    add_child(ri)
+
+    var pm := PlaneMesh.new()
+    pm.size = Vector2(3.05, 22.4)
+    var pmat := ShaderMaterial.new()
+    var ps := Shader.new()
+    ps.code = PITCH_SHADER
+    pmat.shader = ps
+    var pc: Color = pitch_info["color"]
+    pmat.set_shader_parameter("base", Vector3(pc.r, pc.g, pc.b))
+    pmat.set_shader_parameter("wear", float(pitch_info["wear"]))
+    pmat.set_shader_parameter("grass", clampf(float(pitch_info["seam"]) - 0.2, 0.0, 1.0))
+    pmat.set_shader_parameter("wet", float(weather["wet"]))
+    var pi := MeshInstance3D.new()
+    pi.mesh = pm
+    pi.material_override = pmat
+    pi.position = Vector3(0.0, 0.012, 0.0)
+    add_child(pi)
+
+
+func _build_stumps() -> void:
+    for end in ["bat", "bowl"]:
+        var z: float = STUMP_Z if end == "bat" else -STUMP_Z
+        var arr: Array = []
+        for x in [-0.1, 0.0, 0.1]:
+            var cm := CylinderMesh.new()
+            cm.top_radius = 0.025
+            cm.bottom_radius = 0.025
+            cm.height = 0.71
+            cm.radial_segments = 6
+            var mi := MeshInstance3D.new()
+            mi.mesh = cm
+            mi.material_override = _mat(Color(0.93, 0.88, 0.7))
+            mi.position = Vector3(x, 0.355, z)
+            add_child(mi)
+            arr.append(mi)
+            stump_home[mi] = mi.transform
+        for bx in [-0.05, 0.05]:
+            var b := _box(Vector3(0.1, 0.02, 0.025), Color(0.95, 0.9, 0.75), Vector3(bx, 0.72, z))
+            arr.append(b)
+            stump_home[b] = b.transform
+        stumps[end] = arr
+
+
+func hit_stumps(end: String) -> void:
+    for n in stumps[end]:
+        var tw := create_tween()
+        var tgt: Vector3 = (n as Node3D).position + Vector3(randf_range(-0.5, 0.5), randf_range(0.1, 0.6), randf_range(-1.0, 1.0) * (1.0 if end == "bat" else -1.0))
+        tw.set_parallel(true)
+        tw.tween_property(n, "position", tgt, 0.5)
+        tw.tween_property(n, "rotation", Vector3(randf_range(-2, 2), randf_range(-2, 2), randf_range(-2, 2)), 0.5)
+
+
+func reset_stumps() -> void:
+    for end in ["bat", "bowl"]:
+        for n in stumps[end]:
+            (n as Node3D).transform = stump_home[n]
+
+
+func _build_stands() -> void:
+    var seg: int = 72
+    var tier_box := BoxMesh.new()
+    tier_box.size = Vector3(1.0, 1.0, 1.0)
+    var tiers: Array = [[70.0, 2.5, 2.2], [75.5, 5.5, 2.2], [81.0, 8.5, 2.2], [86.5, 11.5, 2.2]]
+    var mm := MultiMesh.new()
+    mm.transform_format = MultiMesh.TRANSFORM_3D
+    mm.use_colors = true
+    mm.mesh = tier_box
+    var count: int = 0
+    var xf: Array = []
+    var cols: Array = []
+    for ti in tiers.size():
+        var r: float = tiers[ti][0]
+        var hgt: float = tiers[ti][1]
+        for i in seg:
+            var a: float = TAU * float(i) / float(seg)
+            if absf(wrapf(a - PI, -PI, PI)) < 0.42:
+                continue
+            var pos := Vector3(cos(a) * r, hgt * 0.5, sin(a) * r)
+            var b := Basis.from_euler(Vector3(0.0, -a + PI * 0.5, 0.0))
+            b = b.scaled(Vector3(TAU * r / float(seg) + 0.1, hgt, 5.4))
+            xf.append(Transform3D(b, pos))
+            var g: float = 0.55 + 0.1 * float((i + ti) % 3)
+            cols.append(Color(g, g, g * 1.02))
+            count += 1
+    mm.instance_count = count
+    for i in count:
+        mm.set_instance_transform(i, xf[i])
+        mm.set_instance_color(i, cols[i])
+    var mmi := MultiMeshInstance3D.new()
+    mmi.multimesh = mm
+    var sm := StandardMaterial3D.new()
+    sm.vertex_color_use_as_albedo = true
+    sm.roughness = 1.0
+    mmi.material_override = sm
+    add_child(mmi)
+
+    # advertising boards around the rope
+    var ad := MultiMesh.new()
+    ad.transform_format = MultiMesh.TRANSFORM_3D
+    ad.use_colors = true
+    var abox := BoxMesh.new()
+    abox.size = Vector3(1.0, 1.0, 1.0)
+    ad.mesh = abox
+    var ads: int = 56
+    ad.instance_count = ads
+    var palette: Array = [Color(0.9, 0.2, 0.15), Color(0.15, 0.4, 0.9), Color(0.95, 0.75, 0.1), Color(0.2, 0.7, 0.35), Color(0.95, 0.95, 0.95)]
+    for i in ads:
+        var a2: float = TAU * float(i) / float(ads)
+        var pos2 := Vector3(cos(a2) * (BOUNDARY + 2.5), 0.45, sin(a2) * (BOUNDARY + 2.5))
+        var b2 := Basis.from_euler(Vector3(0.0, -a2 + PI * 0.5, 0.0)).scaled(Vector3(TAU * (BOUNDARY + 2.5) / float(ads) - 0.4, 0.9, 0.15))
+        ad.set_instance_transform(i, Transform3D(b2, pos2))
+        ad.set_instance_color(i, palette[i % palette.size()])
+    var admi := MultiMeshInstance3D.new()
+    admi.multimesh = ad
+    var am := StandardMaterial3D.new()
+    am.vertex_color_use_as_albedo = true
+    am.roughness = 1.0
+    if is_night:
+        am.emission_enabled = true
+        am.emission = Color(0.35, 0.35, 0.35)
+    admi.material_override = am
+    add_child(admi)
+
+    # crowd
+    var n_crowd: int = [450, 1100, 2200][quality]
+    var cm := MultiMesh.new()
+    cm.transform_format = MultiMesh.TRANSFORM_3D
+    cm.use_colors = true
+    var body := BoxMesh.new()
+    body.size = Vector3(0.5, 0.8, 0.4)
+    cm.mesh = body
+    cm.instance_count = n_crowd
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 99
+    var shirt: Array = [Color(0.9, 0.2, 0.2), Color(0.2, 0.4, 0.9), Color(0.95, 0.8, 0.2), Color(0.2, 0.7, 0.4), Color(0.95, 0.95, 0.95), Color(0.6, 0.3, 0.8), Color(0.9, 0.5, 0.15)]
+    var placed: int = 0
+    var guard: int = 0
+    while placed < n_crowd and guard < n_crowd * 4:
+        guard += 1
+        var ti2: int = rng.randi() % tiers.size()
+        var a3: float = rng.randf() * TAU
+        if absf(wrapf(a3 - PI, -PI, PI)) < 0.42:
+            continue
+        var r3: float = float(tiers[ti2][0]) - 2.0 + rng.randf() * 4.0
+        var y3: float = float(tiers[ti2][1]) + 0.4
+        var pos3 := Vector3(cos(a3) * r3, y3, sin(a3) * r3)
+        var b3 := Basis.from_euler(Vector3(0.0, -a3 + PI * 0.5, 0.0))
+        cm.set_instance_transform(placed, Transform3D(b3, pos3))
+        cm.set_instance_color(placed, shirt[rng.randi() % shirt.size()])
+        placed += 1
+    cm.visible_instance_count = placed
+    var cmi := MultiMeshInstance3D.new()
+    cmi.multimesh = cm
+    crowd_mat = ShaderMaterial.new()
+    var cs := Shader.new()
+    cs.code = CROWD_SHADER
+    crowd_mat.shader = cs
+    cmi.material_override = crowd_mat
+    add_child(cmi)
+
+
+func _build_pavilion() -> void:
+    var px: float = -74.0
+    _box(Vector3(12.0, 9.0, 46.0), Color(0.86, 0.82, 0.72), Vector3(px - 2.0, 4.5, 0.0))
+    _box(Vector3(16.0, 0.6, 50.0), Color(0.55, 0.15, 0.12), Vector3(px + 0.5, 9.6, 0.0))
+    _box(Vector3(9.0, 0.4, 40.0), Color(0.62, 0.6, 0.58), Vector3(px + 2.5, 1.0, 0.0))     # terrace
+    _box(Vector3(0.8, 7.0, 1.0), Color(0.6, 0.55, 0.5), Vector3(px + 6.5, 4.5, -23.0))
+    _box(Vector3(0.8, 7.0, 1.0), Color(0.6, 0.55, 0.5), Vector3(px + 6.5, 4.5, 23.0))
+    # benches
+    var n_seats: int = [5, 8, 10][quality]
+    for i in 10:
+        var z: float = -17.0 + float(i) * 3.6
+        _box(Vector3(1.0, 0.5, 2.6), Color(0.3, 0.3, 0.35), Vector3(-69.5, 1.5, z))
+        seats.append(Vector3(-69.3, 1.2, z))
+    seats = seats.slice(0, n_seats)
+    for i in 3:
+        staff_spots.append(Vector3(-69.3, 1.2, 19.5 + float(i) * 1.6 if i < 1 else 18.5 + float(i) * 1.5))
+    door = Vector3(-67.5, 0.0, 0.0)
+    ready_spot = Vector3(-65.5, 1.2, 2.0)
+
+
+func _build_floodlights() -> void:
+    var count: int = 2 if quality == 0 else 4
+    var angles: Array = [0.8, 2.35, 3.9, 5.5]
+    for i in 4:
+        var a: float = angles[i]
+        var base := Vector3(cos(a) * 92.0, 0.0, sin(a) * 92.0)
+        var pole := CylinderMesh.new()
+        pole.top_radius = 0.5
+        pole.bottom_radius = 0.8
+        pole.height = 40.0
+        var pi := MeshInstance3D.new()
+        pi.mesh = pole
+        pi.material_override = _mat(Color(0.5, 0.5, 0.55))
+        pi.position = base + Vector3(0.0, 20.0, 0.0)
+        add_child(pi)
+        var head := _box(Vector3(7.0, 4.0, 1.0), Color(0.3, 0.3, 0.3), base + Vector3(0.0, 41.0, 0.0))
+        head.look_at(Vector3(0.0, 41.0, 0.0), Vector3.UP)
+        var gm := StandardMaterial3D.new()
+        gm.albedo_color = Color(0.8, 0.8, 0.8)
+        gm.emission_enabled = true
+        gm.emission = Color(1.0, 0.97, 0.85)
+        gm.emission_energy_multiplier = 3.0 if is_night else 0.0
+        var glow := MeshInstance3D.new()
+        var qm := BoxMesh.new()
+        qm.size = Vector3(6.4, 3.4, 0.2)
+        glow.mesh = qm
+        glow.material_override = gm
+        head.add_child(glow)
+        glow.position = Vector3(0.0, 0.0, 0.6)
+        flood_glow.append(gm)
+        if is_night and i < count:
+            var ol := OmniLight3D.new()
+            ol.light_energy = 1.1
+            ol.omni_range = 150.0
+            ol.light_color = Color(1.0, 0.96, 0.88)
+            ol.position = base + Vector3(-cos(a) * 25.0, 36.0, -sin(a) * 25.0)
+            add_child(ol)
+            flood_lights.append(ol)
+
+
+func _build_clouds() -> void:
+    var n: int = int(float(weather["clouds"]) * 14.0) + 2
+    if quality == 0:
+        n = mini(n, 6)
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 5
+    var dark: float = 0.9
+    var id: String = String(weather["id"])
+    if id == "cloudy":
+        dark = 0.62
+    elif id == "rainy":
+        dark = 0.38
+    elif id == "night":
+        dark = 0.12
+    for i in n:
+        var mi := MeshInstance3D.new()
+        var sm := SphereMesh.new()
+        sm.radius = 1.0
+        sm.height = 2.0
+        sm.radial_segments = 8
+        sm.rings = 4
+        mi.mesh = sm
+        var m := StandardMaterial3D.new()
+        m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+        m.albedo_color = Color(dark, dark, dark * 1.03)
+        mi.material_override = m
+        mi.scale = Vector3(rng.randf_range(22.0, 45.0), rng.randf_range(5.0, 9.0), rng.randf_range(14.0, 26.0))
+        mi.position = Vector3(rng.randf_range(-160.0, 160.0), rng.randf_range(80.0, 115.0), rng.randf_range(-160.0, 120.0))
+        add_child(mi)
+        clouds.append(mi)
+
+
+func _build_rain() -> void:
+    rain = GPUParticles3D.new()
+    rain.amount = [350, 700, 1300][quality]
+    rain.lifetime = 0.8
+    rain.visibility_aabb = AABB(Vector3(-40, -30, -40), Vector3(80, 60, 80))
+    var pm := ParticleProcessMaterial.new()
+    pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+    pm.emission_box_extents = Vector3(24.0, 0.5, 24.0)
+    pm.direction = Vector3(0.1, -1.0, 0.0)
+    pm.spread = 2.0
+    pm.initial_velocity_min = 26.0
+    pm.initial_velocity_max = 32.0
+    pm.gravity = Vector3(0.0, -4.0, 0.0)
+    rain.process_material = pm
+    var bm := BoxMesh.new()
+    bm.size = Vector3(0.012, 0.7, 0.012)
+    var m := StandardMaterial3D.new()
+    m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    m.albedo_color = Color(0.75, 0.8, 0.9, 0.55)
+    m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    bm.material = m
+    rain.draw_pass_1 = bm
+    add_child(rain)
+
+
+## f = 0..1 how far through the match we are. The sun climbs, then sinks, and slides across the sky.
+func set_progress(f: float) -> void:
+    if sun == null:
+        return
+    if is_night:
+        sun.rotation_degrees = Vector3(-50.0, 35.0 - 70.0 * f, 0.0)
+        return
+    var elev: float = lerpf(22.0, 68.0, sin(PI * clampf(f, 0.0, 1.0)))
+    var az: float = lerpf(-65.0, 65.0, f)
+    sun.rotation_degrees = Vector3(-elev, az, 0.0)
+    var warm: float = 1.0 - clampf(elev / 45.0, 0.0, 1.0)
+    if String(weather["id"]) == "sunny":
+        sun.light_color = Color(1.0, 0.96 - 0.2 * warm, 0.88 - 0.35 * warm)
+        sun.light_energy = sun_base_energy * (0.75 + 0.35 * (1.0 - warm))
+
+
+func process_frame(delta: float, cam_pos: Vector3) -> void:
+    for c in clouds:
+        var m: Node3D = c
+        m.position.x += delta * 1.2
+        if m.position.x > 190.0:
+            m.position.x = -190.0
+    if rain != null:
+        rain.global_position = Vector3(cam_pos.x, 22.0, cam_pos.z)
+
+
+func set_crowd_excite(v: float) -> void:
+    if crowd_mat != null:
+        crowd_mat.set_shader_parameter("excite", v)

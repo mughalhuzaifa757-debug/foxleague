@@ -1,0 +1,197 @@
+extends Node
+## Loads the packed game assets (characters, gear, animations, logos) at run time.
+
+const ActorScript := preload("res://actor.gd")
+const ROW := 87   # floats per animation frame: 3 hips position + 21 bone rotations x 4
+
+var ok: bool = false
+var log_lines: Array = []
+var chars_file: FileAccess = null
+var chars_index: Dictionary = {}
+var chars_base: int = 0
+var misc_file: FileAccess = null
+var misc_index: Dictionary = {}
+var misc_base: int = 0
+var char_info: Array = []
+var clips: Dictionary = {}
+var bones: Array = []
+var floats: PackedFloat32Array = PackedFloat32Array()
+var hands: Dictionary = {}
+var gear_info: Dictionary = {}
+var logos: Dictionary = {}
+
+
+func _ready() -> void:
+    _load_all()
+
+
+func note(s: String) -> void:
+    log_lines.append(s)
+    print("[FOX] ", s)
+
+
+func _open_container(path: String) -> Array:
+    var f := FileAccess.open(path, FileAccess.READ)
+    if f == null:
+        note("Missing file " + path)
+        return [null, {}, 0]
+    var n: int = f.get_32()
+    var hdr: String = f.get_buffer(n).get_string_from_utf8()
+    var idx = JSON.parse_string(hdr)
+    if typeof(idx) != TYPE_DICTIONARY:
+        note("Bad header in " + path)
+        return [null, {}, 0]
+    return [f, idx, 4 + n]
+
+
+func _entry(f: FileAccess, idx: Dictionary, base: int, name: String) -> PackedByteArray:
+    if not idx.has(name):
+        return PackedByteArray()
+    var e: Array = idx[name]
+    f.seek(base + int(e[0]))
+    return f.get_buffer(int(e[1]))
+
+
+func _load_all() -> void:
+    var a: Array = _open_container("res://chars.dat")
+    chars_file = a[0]
+    chars_index = a[1]
+    chars_base = a[2]
+    var b: Array = _open_container("res://misc.dat")
+    misc_file = b[0]
+    misc_index = b[1]
+    misc_base = b[2]
+    if chars_file == null or misc_file == null:
+        note("Asset packs not found. Using simple shapes.")
+        return
+    var cj = JSON.parse_string(_entry(chars_file, chars_index, chars_base, "characters.json").get_string_from_utf8())
+    if typeof(cj) == TYPE_ARRAY:
+        char_info = cj
+    var clj = JSON.parse_string(_misc_bytes("clips.json").get_string_from_utf8())
+    if typeof(clj) == TYPE_DICTIONARY:
+        bones = clj["bones"]
+        clips = clj["clips"]
+    floats = _misc_bytes("clips.bin").to_float32_array()
+    var hj = JSON.parse_string(_misc_bytes("hands.json").get_string_from_utf8())
+    if typeof(hj) == TYPE_DICTIONARY:
+        hands = hj
+    var gj = JSON.parse_string(_misc_bytes("gear.json").get_string_from_utf8())
+    if typeof(gj) == TYPE_ARRAY:
+        for g in gj:
+            var fn: String = String(g["file"]).get_file()
+            gear_info[fn] = g
+    ok = char_info.size() > 0 and clips.size() > 0 and floats.size() > 0
+    note("Assets loaded: %d characters, %d clips, %d hand poses." % [char_info.size(), clips.size(), hands.size()])
+
+
+func _misc_bytes(name: String) -> PackedByteArray:
+    return _entry(misc_file, misc_index, misc_base, name)
+
+
+func logo(team_id: String) -> Texture2D:
+    if logos.has(team_id):
+        return logos[team_id]
+    var by: PackedByteArray = _misc_bytes("logo_%s.png" % team_id)
+    if by.size() == 0:
+        return null
+    var img := Image.new()
+    if img.load_png_from_buffer(by) != OK:
+        return null
+    var tex := ImageTexture.create_from_image(img)
+    logos[team_id] = tex
+    return tex
+
+
+func load_glb(bytes: PackedByteArray) -> Node:
+    if bytes.size() == 0:
+        return null
+    var doc := GLTFDocument.new()
+    var st := GLTFState.new()
+    var err: int = doc.append_from_buffer(bytes, "", st)
+    if err != OK:
+        note("GLB read error %d" % err)
+        return null
+    return doc.generate_scene(st)
+
+
+func find_type(root: Node, type_name: String) -> Node:
+    if root.get_class() == type_name:
+        return root
+    for c in root.get_children():
+        var r: Node = find_type(c, type_name)
+        if r != null:
+            return r
+    return null
+
+
+func all_meshes(root: Node, out: Array) -> void:
+    if root is MeshInstance3D:
+        out.append(root)
+    for c in root.get_children():
+        all_meshes(c, out)
+
+
+## Give every surface its own material copy and colour it with team colours.
+func tint(root: Node, c1: Color, c2: Color, is_char: bool) -> void:
+    var list: Array = []
+    all_meshes(root, list)
+    for mi in list:
+        var mesh: Mesh = mi.mesh
+        if mesh == null:
+            continue
+        for i in mesh.get_surface_count():
+            var m: Material = mesh.surface_get_material(i)
+            if m == null:
+                continue
+            var nm: String = m.resource_name
+            var dup: Material = m.duplicate()
+            if dup is StandardMaterial3D:
+                var sm: StandardMaterial3D = dup
+                if nm == "kit_primary":
+                    sm.albedo_color = c1
+                elif nm == "kit_secondary":
+                    sm.albedo_color = c2
+                elif is_char and nm == "shirt":
+                    sm.albedo_color = c1
+                elif is_char and nm == "trousers":
+                    sm.albedo_color = c1.darkened(0.35)
+                sm.roughness = 0.9
+            mi.set_surface_override_material(i, dup)
+
+
+func gear_node(file_name: String, c1: Color, c2: Color) -> Node3D:
+    if not misc_index.has(file_name):
+        return null
+    var scene: Node = load_glb(_misc_bytes(file_name))
+    if scene == null:
+        return null
+    tint(scene, c1, c2, false)
+    var holder := Node3D.new()
+    holder.add_child(scene)
+    return holder
+
+
+## Create a character. opts: left_handed (bool), gear (Array of file names).
+func make_actor(char_index: int, c1: Color, c2: Color, opts: Dictionary = {}) -> Node3D:
+    var actor = ActorScript.new()
+    if not ok:
+        actor.build_fallback(c1)
+        return actor
+    var ci: int = clampi(char_index, 0, char_info.size() - 1)
+    var fn: String = "char_%02d.glb" % (ci + 1)
+    var scene: Node = load_glb(_entry(chars_file, chars_index, chars_base, fn))
+    if scene == null:
+        note("Could not build " + fn)
+        actor.build_fallback(c1)
+        return actor
+    tint(scene, c1, c2, true)
+    actor.setup(scene, float(char_info[ci].get("height", 1.75)))
+    if opts.get("left_handed", false):
+        actor.scale = Vector3(-1.0, 1.0, 1.0)
+    for g in opts.get("gear", []):
+        actor.attach_gear(String(g), c1, c2)
+    return actor
+
+
+func clip_ok(name: String) -> bool:
+    return clips.has(name)
