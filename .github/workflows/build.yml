@@ -8,6 +8,9 @@ on:
 env:
   GODOT_VERSION: "4.3"
 
+permissions:
+  contents: write
+
 jobs:
   android:
     name: Build Android APK
@@ -46,3 +49,12 @@ jobs:
         with:
           name: FOX-League-APK
           path: build/foxleague.apk
+
+      - name: Publish the APK as a download link
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: FOX League build ${{ github.run_number }}
+          body: Download FOX-League.apk below and install it on your phone.
+          files: build/foxleague.apk
+          make_latest: true
