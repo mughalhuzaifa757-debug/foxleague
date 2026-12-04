@@ -58,6 +58,7 @@ var squads: Dictionary = {}   # team id -> Array of player dictionaries (always 
 func _ready() -> void:
     for i in TEAMS.size():
         squads[TEAMS[i]["id"]] = _make_squad(i)
+    _load_edits()
 
 
 func team_index(id: String) -> int:
@@ -162,3 +163,53 @@ func ai_toss_choice(pitch: Dictionary, weather: Dictionary) -> Array:
     if randf() < 0.55:
         return ["bowl", "The captain wants to know the target before batting."]
     return ["bat", "The captain wants to put runs on the board first."]
+
+
+# ---------------------------------------------------------------- player edits (saved on the phone)
+
+const EDIT_PATH := "user://fox_squad.json"
+
+
+func save_edits() -> void:
+    var out := {}
+    for id in squads.keys():
+        var arr: Array = []
+        for p in squads[id]:
+            arr.append({"name": p["name"], "char": p["char"], "left": p["left"]})
+        out[id] = arr
+    var f := FileAccess.open(EDIT_PATH, FileAccess.WRITE)
+    if f != null:
+        f.store_string(JSON.stringify(out))
+
+
+func _load_edits() -> void:
+    if not FileAccess.file_exists(EDIT_PATH):
+        return
+    var f := FileAccess.open(EDIT_PATH, FileAccess.READ)
+    if f == null:
+        return
+    var data = JSON.parse_string(f.get_as_text())
+    if typeof(data) != TYPE_DICTIONARY:
+        return
+    for id in data.keys():
+        if not squads.has(id) or typeof(data[id]) != TYPE_ARRAY:
+            continue
+        var arr: Array = data[id]
+        var sq: Array = squads[id]
+        for k in mini(arr.size(), sq.size()):
+            var e: Dictionary = arr[k]
+            sq[k]["name"] = String(e.get("name", sq[k]["name"]))
+            sq[k]["char"] = clampi(int(e.get("char", sq[k]["char"])), 0, 49)
+            sq[k]["left"] = bool(e.get("left", sq[k]["left"]))
+
+
+func reset_team(id: String) -> void:
+    squads[id] = _make_squad(team_index(id))
+    save_edits()
+
+
+func name_taken(id: String, nm: String, except: Dictionary) -> bool:
+    for p in squads[id]:
+        if p != except and String(p["name"]).to_lower() == nm.to_lower():
+            return true
+    return false

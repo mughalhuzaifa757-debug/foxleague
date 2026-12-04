@@ -46,6 +46,7 @@ func _ready() -> void:
     _build_menu()
     _build_team_select()
     _build_lineup()
+    _build_editor()
     _build_setup()
     _build_settings()
     Settings.settings_changed.connect(_on_settings_changed)
@@ -224,6 +225,7 @@ func _build_lineup() -> void:
     var row := UI.hbox(box)
     row.add_child(UI.button("Back", _on_lineup_back, 160.0))
     row.add_child(UI.button("Auto setup", _on_auto_order, 240.0))
+    row.add_child(UI.button("Reset names/looks", _on_reset_team, 300.0))
     row.add_child(UI.button("Next", _on_lineup_next, 240.0))
 
 
@@ -263,6 +265,7 @@ func _refresh_lineup() -> void:
         var up := UI.button("Up", _on_move.bind(i, -1), 80.0, 44.0)
         up.disabled = i == 0
         r.add_child(up)
+        r.add_child(UI.button("Edit", _on_edit.bind(i), 90.0, 44.0))
         var dn := UI.button("Down", _on_move.bind(i, 1), 100.0, 44.0)
         dn.disabled = i == user_order.size() - 1
         r.add_child(dn)
@@ -287,6 +290,111 @@ func _on_move(i: int, d: int) -> void:
 
 func _on_auto_order() -> void:
     var tid: String = Data.TEAMS[int(cfg["user_team"])]["id"]
+    user_order = Data.auto_order(Data.squads[tid])
+    _refresh_lineup()
+
+
+# ------------------------------------------------------------------ player editor
+
+var ed_player: Dictionary = {}
+var ed_char: int = 0
+var ed_name: LineEdit
+var ed_left: OptionButton
+var ed_info: Label
+var ed_msg: Label
+var ed_preview: Control = null
+
+
+func _build_editor() -> void:
+    var d: Dictionary = UI.make_panel(self, 1000.0)
+    panels["editor"] = d["panel"]
+    var box: VBoxContainer = d["box"]
+    box.add_child(UI.label("Edit player", 34, UI.ACCENT))
+    var h := UI.hbox(box, 24)
+    var left := VBoxContainer.new()
+    left.add_theme_constant_override("separation", 10)
+    h.add_child(left)
+    ed_name = LineEdit.new()
+    ed_name.custom_minimum_size = Vector2(420, 52)
+    ed_name.max_length = 22
+    UI.row(left, "Name", ed_name, 120.0)
+    var lr := HBoxContainer.new()
+    lr.add_theme_constant_override("separation", 10)
+    lr.add_child(UI.button("< Prev", _on_look.bind(-1), 140.0, 52.0))
+    lr.add_child(UI.button("Next >", _on_look.bind(1), 140.0, 52.0))
+    UI.row(left, "Look", lr, 120.0)
+    ed_info = UI.wrap_label("", 20, 560.0)
+    left.add_child(ed_info)
+    ed_left = OptionButton.new()
+    ed_left.add_item("Right-handed")
+    ed_left.add_item("Left-handed")
+    UI.row(left, "Batting", ed_left, 120.0)
+    ed_left.item_selected.connect(_on_hand_changed)
+    ed_msg = UI.wrap_label("", 20, 560.0)
+    left.add_child(ed_msg)
+    var ps = load("res://preview.gd")
+    if ps != null and (ps as GDScript).can_instantiate():
+        ed_preview = ps.new()
+        h.add_child(ed_preview)
+    var row := UI.hbox(box)
+    row.add_child(UI.button("Cancel", _on_edit_cancel, 200.0))
+    row.add_child(UI.button("Save", _on_edit_save, 240.0))
+
+
+func _on_edit(i: int) -> void:
+    ed_player = user_order[i]
+    ed_char = int(ed_player["char"])
+    ed_name.text = String(ed_player["name"])
+    ed_left.select(1 if bool(ed_player["left"]) else 0)
+    ed_msg.text = ""
+    show_panel("editor")
+    _refresh_look()
+
+
+func _on_hand_changed(_i: int) -> void:
+    _refresh_look()
+
+
+func _on_look(d: int) -> void:
+    ed_char = posmod(ed_char + d, 50)
+    _refresh_look()
+
+
+func _refresh_look() -> void:
+    var info := "Look %d of 50" % (ed_char + 1)
+    if ed_char < Assets.char_info.size():
+        var c: Dictionary = Assets.char_info[ed_char]
+        info += "\n%s build, %s skin, %.2f m tall" % [str(c.get("build", "")).capitalize(), str(c.get("skinToneName", "")), float(c.get("height", 1.75))]
+    ed_info.text = info
+    if ed_preview != null:
+        var t: Dictionary = Data.TEAMS[int(cfg["user_team"])]
+        ed_preview.show_player(ed_char, t["c1"], t["c2"], ed_left.selected == 1)
+
+
+func _on_edit_cancel() -> void:
+    show_panel("lineup")
+
+
+func _on_edit_save() -> void:
+    var nm: String = ed_name.text.strip_edges()
+    if nm.length() < 2:
+        ed_msg.text = "Please type a name (at least 2 letters)."
+        return
+    var tid: String = Data.TEAMS[int(cfg["user_team"])]["id"]
+    if Data.name_taken(tid, nm, ed_player):
+        ed_msg.text = "Another player in your team already has that name."
+        return
+    ed_player["name"] = nm
+    ed_player["char"] = ed_char
+    ed_player["left"] = ed_left.selected == 1
+    Data.save_edits()
+    _refresh_lineup()
+    show_panel("lineup")
+
+
+func _on_reset_team() -> void:
+    var tid: String = Data.TEAMS[int(cfg["user_team"])]["id"]
+    Data.reset_team(tid)
     user_order = Data.auto_order(Data.squads[tid])
     _refresh_lineup()
 
