@@ -15,6 +15,7 @@ var lbl_team_title: Label
 var team_cards: Array = []
 var btn_team_next: Button
 var lineup_box: VBoxContainer
+var lbl_lineup_msg: Label
 var user_order: Array = []
 var opt_overs: OptionButton
 var opt_pitch: OptionButton
@@ -222,6 +223,8 @@ func _build_lineup() -> void:
     lineup_box.add_theme_constant_override("separation", 4)
     lineup_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     scroll.add_child(lineup_box)
+    lbl_lineup_msg = UI.wrap_label("", 20, 1100.0)
+    box.add_child(lbl_lineup_msg)
     var row := UI.hbox(box)
     row.add_child(UI.button("Back", _on_lineup_back, 160.0))
     row.add_child(UI.button("Auto setup", _on_auto_order, 240.0))
@@ -248,25 +251,25 @@ func _refresh_lineup() -> void:
     for i in user_order.size():
         var p: Dictionary = user_order[i]
         var r := HBoxContainer.new()
-        r.add_theme_constant_override("separation", 10)
+        r.add_theme_constant_override("separation", 6)
         r.add_child(_cell("%d" % (i + 1), 40))
         var nm: String = String(p["name"])
         if p["captain"]:
             nm += " (C)"
-        r.add_child(_cell(nm, 290))
-        r.add_child(_cell(_role_text(p), 170))
-        r.add_child(_cell("BAT %d" % int(p["bat"]), 120))
-        r.add_child(_cell("BOWL %d" % int(p["bowl"]), 130))
+        r.add_child(_cell(nm, 250))
+        r.add_child(_cell(_role_text(p), 150))
+        r.add_child(_cell("BAT %d" % int(p["bat"]), 100))
+        r.add_child(_cell("BOWL %d" % int(p["bowl"]), 110))
         var bt: String = String(p["btype"])
         var bl: String = "-"
         if bt != "":
             bl = String(Data.BOWL_TYPES[bt]["label"])
-        r.add_child(_cell(bl, 190))
-        var up := UI.button("Up", _on_move.bind(i, -1), 80.0, 44.0)
+        r.add_child(_cell(bl, 170))
+        var up := UI.button("Up", _on_move.bind(i, -1), 70.0, 44.0)
         up.disabled = i == 0
         r.add_child(up)
-        r.add_child(UI.button("Edit", _on_edit.bind(i), 90.0, 44.0))
-        var dn := UI.button("Down", _on_move.bind(i, 1), 100.0, 44.0)
+        r.add_child(UI.button("Edit", _on_edit.bind(i), 80.0, 44.0))
+        var dn := UI.button("Down", _on_move.bind(i, 1), 90.0, 44.0)
         dn.disabled = i == user_order.size() - 1
         r.add_child(dn)
         lineup_box.add_child(r)
@@ -300,12 +303,11 @@ var ed_player: Dictionary = {}
 var ed_char: int = 0
 var ed_name: LineEdit
 var ed_left: OptionButton
-var ed_role: OptionButton
+var ed_keeper: CheckButton
+var ed_captain: CheckButton
 var ed_btype: OptionButton
-var ed_btype_keys: Array = []
-const ROLE_KEYS := ["bat", "wk", "ar", "fast", "spin"]
-const ROLE_NAMES := ["Batter", "Wicketkeeper", "All-rounder", "Fast bowler", "Spinner"]
-const ROLE_BOWL := {"bat": [], "wk": [], "ar": ["medfast", "offspin", "legspin", "lao"], "fast": ["fast", "lafast", "medfast"], "spin": ["offspin", "legspin", "lao"]}
+const BT_KEYS := ["", "fast", "medfast", "offspin", "legspin", "lafast", "lao"]
+const BT_NAMES := ["Does not bowl", "Right-arm fast", "Right-arm fast-medium", "Right-arm off spin", "Right-arm leg spin", "Left-arm fast", "Left-arm orthodox spin"]
 var ed_info: Label
 var ed_msg: Label
 var ed_preview: Control = null
@@ -339,12 +341,16 @@ func _build_editor() -> void:
     ed_left.add_item("Left-handed")
     UI.row(left, "Batting", ed_left, 120.0)
     ed_left.item_selected.connect(_on_hand_changed)
-    ed_role = OptionButton.new()
-    for n in ROLE_NAMES:
-        ed_role.add_item(n)
-    ed_role.item_selected.connect(_on_role_changed)
-    UI.row(left, "Role", ed_role, 120.0)
+    ed_keeper = CheckButton.new()
+    ed_keeper.text = "Wicketkeeper (cannot bowl)"
+    ed_keeper.toggled.connect(_on_keeper_toggled)
+    left.add_child(ed_keeper)
+    ed_captain = CheckButton.new()
+    ed_captain.text = "Captain"
+    left.add_child(ed_captain)
     ed_btype = OptionButton.new()
+    for n in BT_NAMES:
+        ed_btype.add_item(n)
     UI.row(left, "Bowling", ed_btype, 120.0)
     ed_msg = UI.wrap_label("", 20, 560.0)
     left.add_child(ed_msg)
@@ -363,30 +369,18 @@ func _on_edit(i: int) -> void:
     ed_name.text = String(ed_player["name"])
     ed_left.select(1 if bool(ed_player["left"]) else 0)
     ed_msg.text = ""
-    ed_role.select(maxi(ROLE_KEYS.find(String(ed_player["role"])), 0))
-    _fill_btypes(String(ed_player["btype"]))
+    ed_keeper.set_pressed_no_signal(String(ed_player["role"]) == "wk")
+    ed_captain.set_pressed_no_signal(bool(ed_player["captain"]))
+    ed_btype.select(maxi(BT_KEYS.find(String(ed_player["btype"])), 0))
+    ed_btype.disabled = ed_keeper.button_pressed
     show_panel("editor")
     _refresh_look()
 
 
-func _fill_btypes(current: String) -> void:
-    var rk: String = ROLE_KEYS[ed_role.selected]
-    var opts: Array = ROLE_BOWL[rk]
-    ed_btype.clear()
-    ed_btype_keys = opts.duplicate()
-    if opts.is_empty():
-        ed_btype.add_item("Does not bowl")
-        ed_btype.disabled = true
-        return
-    ed_btype.disabled = false
-    for k in opts:
-        ed_btype.add_item(String(Data.BOWL_TYPES[k]["label"]))
-    var ix: int = opts.find(current)
-    ed_btype.select(maxi(ix, 0))
-
-
-func _on_role_changed(_i: int) -> void:
-    _fill_btypes(String(ed_player["btype"]))
+func _on_keeper_toggled(on: bool) -> void:
+    if on:
+        ed_btype.select(0)
+    ed_btype.disabled = on
 
 
 func _on_hand_changed(_i: int) -> void:
@@ -422,56 +416,47 @@ func _on_edit_save() -> void:
     if Data.name_taken(tid, nm, ed_player):
         ed_msg.text = "Another player in your team already has that name."
         return
-    var new_role: String = ROLE_KEYS[ed_role.selected]
-    var new_bt: String = ""
-    if not ed_btype_keys.is_empty():
-        new_bt = String(ed_btype_keys[ed_btype.selected])
     var squad: Array = Data.squads[tid]
-    var keepers: int = 0
-    var bowlers: int = 0
-    for p in squad:
-        var r: String = String(p["role"])
-        var b: String = String(p["btype"])
-        if p == ed_player:
-            r = new_role
-            b = new_bt
-        if r == "wk":
-            keepers += 1
-        if b != "":
-            bowlers += 1
-    var old_keeper: Dictionary = {}
-    if new_role == "wk" and String(ed_player["role"]) != "wk":
-        for p in squad:
-            if p != ed_player and String(p["role"]) == "wk":
-                old_keeper = p
-        if not old_keeper.is_empty():
-            keepers -= 1
-    if keepers != 1:
-        ed_msg.text = "Your team needs exactly one wicketkeeper."
+    var new_bt: String = BT_KEYS[ed_btype.selected]
+    var is_keeper: bool = ed_keeper.button_pressed
+    if is_keeper:
+        new_bt = ""
+        for q in squad:
+            if q != ed_player and String(q["role"]) == "wk":
+                q["role"] = "bat"
+    if ed_captain.button_pressed:
+        for q in squad:
+            q["captain"] = false
+    elif bool(ed_player["captain"]):
+        ed_msg.text = "A team needs a captain. Tick Captain on another player to change it."
         return
-    if bowlers < 5:
-        ed_msg.text = "Your team needs at least 5 players who can bowl."
-        return
-    if not old_keeper.is_empty():
-        old_keeper["role"] = "bat"
-        old_keeper["btype"] = ""
-    if new_role != String(ed_player["role"]):
-        if new_role == "fast" or new_role == "spin":
-            ed_player["bowl"] = maxf(float(ed_player["bowl"]), 64.0)
-            ed_player["bat"] = minf(float(ed_player["bat"]), 48.0)
-        elif new_role == "ar":
-            ed_player["bowl"] = maxf(float(ed_player["bowl"]), 56.0)
-            ed_player["bat"] = maxf(float(ed_player["bat"]), 56.0)
-        else:
-            ed_player["bat"] = maxf(float(ed_player["bat"]), 64.0)
-    ed_player["role"] = new_role
+    ed_player["captain"] = ed_captain.button_pressed
     ed_player["btype"] = new_bt
+    if new_bt != "" and float(ed_player["bowl"]) < 50.0:
+        ed_player["bowl"] = 50.0
+    ed_player["role"] = _derive_role(ed_player, is_keeper)
     ed_player["name"] = nm
     ed_player["char"] = ed_char
     ed_player["left"] = ed_left.selected == 1
+    for q in squad:
+        if String(q["role"]) != "wk":
+            q["role"] = _derive_role(q, false)
     Data.save_edits()
     _refresh_lineup()
     show_panel("lineup")
+
+
+func _derive_role(p: Dictionary, keeper: bool) -> String:
+    if keeper:
+        return "wk"
+    var bt: String = String(p["btype"])
+    if bt == "":
+        return "bat"
+    if float(p["bat"]) >= 55.0:
+        return "ar"
+    if bt == "fast" or bt == "medfast" or bt == "lafast":
+        return "fast"
+    return "spin"
 
 
 func _on_reset_team() -> void:
@@ -684,6 +669,31 @@ func _on_lineup_back() -> void:
 
 
 func _on_lineup_next() -> void:
+    var tid: String = Data.TEAMS[int(cfg["user_team"])]["id"]
+    var keepers: int = 0
+    var caps: int = 0
+    var bowlers: int = 0
+    var spinners: int = 0
+    for p in Data.squads[tid]:
+        if String(p["role"]) == "wk":
+            keepers += 1
+        if bool(p["captain"]):
+            caps += 1
+        if String(p["btype"]) != "":
+            bowlers += 1
+            if Data.BOWL_TYPES[String(p["btype"])]["spin"]:
+                spinners += 1
+    var msg := ""
+    if keepers != 1:
+        msg = "Your team needs exactly one wicketkeeper."
+    elif caps != 1:
+        msg = "Your team needs exactly one captain."
+    elif bowlers < 5:
+        msg = "You need at least 5 players who can bowl (you have %d)." % bowlers
+    if msg != "":
+        lbl_lineup_msg.text = msg
+        return
+    lbl_lineup_msg.text = "Bowlers: %d (spinners: %d)" % [bowlers, spinners]
     _refresh_setup()
     show_panel("setup")
 
