@@ -175,7 +175,7 @@ func save_edits() -> void:
     for id in squads.keys():
         var arr: Array = []
         for p in squads[id]:
-            arr.append({"name": p["name"], "char": p["char"], "left": p["left"]})
+            arr.append({"name": p["name"], "char": p["char"], "left": p["left"], "role": p["role"], "btype": p["btype"], "bat": p["bat"], "bowl": p["bowl"]})
         out[id] = arr
     var f := FileAccess.open(EDIT_PATH, FileAccess.WRITE)
     if f != null:
@@ -201,6 +201,10 @@ func _load_edits() -> void:
             sq[k]["name"] = String(e.get("name", sq[k]["name"]))
             sq[k]["char"] = clampi(int(e.get("char", sq[k]["char"])), 0, 49)
             sq[k]["left"] = bool(e.get("left", sq[k]["left"]))
+            sq[k]["role"] = String(e.get("role", sq[k]["role"]))
+            sq[k]["btype"] = String(e.get("btype", sq[k]["btype"]))
+            sq[k]["bat"] = float(e.get("bat", sq[k]["bat"]))
+            sq[k]["bowl"] = float(e.get("bowl", sq[k]["bowl"]))
 
 
 func reset_team(id: String) -> void:
