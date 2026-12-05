@@ -614,6 +614,15 @@ func _max_outside() -> int:
     return 2 if over_no < _powerplay_overs() else 5
 
 
+func _count_outside() -> int:
+    var n: int = 0
+    for a in fielders:
+        var h: Vector3 = field_homes.get(a, Vector3.ZERO)
+        if Vector2(h.x, h.z).length() > 27.4:
+            n += 1
+    return n
+
+
 func _auto_preset() -> String:
     var over_no: int = 0
     if not inn.is_empty():
@@ -694,16 +703,31 @@ func _place_field() -> void:
         _place(a, h, -h)
         _clip(a, ["field_ready_stance", "general_idle"], true, 1.0, randf() * 2.0)
         a.rate = 0.2
-    var fast: bool = true
-    if not cur_bowler.is_empty():
-        fast = not Data.BOWL_TYPES[cur_bowler["btype"]]["spin"]
-    var kz: float = 14.5 if fast else 11.3
-    _place(keeper_a, Vector3(0.0, 0.0, kz), Vector3(0.0, 0.0, -1.0))
-    _clip(keeper_a, ["keeper_stance_back"] if fast else ["keeper_stance_up"], true)
-    keeper_a.rate = 0.0
+    _keeper_stand()
     # the bowler's slot: the best spare fielder stands where the bowler is chosen later
     if bowler_a != null and is_instance_valid(bowler_a):
         pass
+
+
+## Keeper stands up to the stumps for spin, a few metres back for medium-fast and about twelve metres back for fast.
+func _keeper_z() -> float:
+    var bt: String = "medfast"
+    if not cur_bowler.is_empty():
+        bt = String(cur_bowler.get("btype", "medfast"))
+    if bt == "" or not Data.BOWL_TYPES.has(bt):
+        bt = "medfast"
+    if bool(Data.BOWL_TYPES[bt]["spin"]):
+        return 11.0
+    if bt == "fast" or bt == "lafast":
+        return 22.0
+    return 17.0
+
+
+func _keeper_stand() -> void:
+    var kz: float = _keeper_z()
+    _place(keeper_a, Vector3(0.0, 0.0, kz), Vector3(0.0, 0.0, -1.0))
+    _clip(keeper_a, ["keeper_stance_up"] if kz < 12.0 else ["keeper_stance_back"], true)
+    keeper_a.rate = 0.0
 
 
 func _setup_umpires() -> void:
@@ -936,11 +960,9 @@ func _on_pointer(kind: String, pos: Vector2) -> void:
         if kind == "press" or kind == "drag":
             _move_marker_to(pos)
         return
-    if bat_side == "user" and (st == St.FLIGHT) and Settings.pro_controls:
+    if bat_side == "user" and (st == St.FLIGHT) and not Settings.pro_controls:
         if kind == "press":
-            press_pos = pos
-        elif kind == "release":
-            _swipe_done(pos - press_pos)
+            _on_hit_pressed()
 
 
 func _screen_to_ground(pos: Vector2) -> Variant:
@@ -1234,6 +1256,7 @@ func _bot_bowl_plan() -> void:
 
 
 func _start_delivery() -> void:
+    _keeper_stand()
     var info: Dictionary = _bowl_info()
     var rnd: bool = bool(plan["round"])
     rel_x = float(info["arm"]) * (-0.95 if rnd else 0.45)
@@ -1326,23 +1349,35 @@ func _on_leave_pressed() -> void:
     _clip(batter_a, ["bat_leave_alone"], false)
 
 
+func _auto_rel() -> float:
+    var off_rel: float = float(delivery_info["x"]) * off_sign
+    if pitch_z < 3.0:
+        return (75.0 if off_rel > 0.3 else -50.0) + randf_range(-10.0, 10.0)
+    return clampf(off_rel * 55.0, -75.0, 75.0) + randf_range(-8.0, 8.0)
+
+
 func _on_hit_pressed() -> void:
     if bat_side != "user" or st != St.FLIGHT or swung:
         return
-    var v: Vector2 = mui.get_dir()
-    var mag: float = clampf(v.length(), 0.0, 1.0)
     var loft: bool = mui.get_loft()
     var power: float = 0.3
-    var aimed: bool = mag >= 0.25
+    var aimed: bool = true
     var rel: float = 0.0
-    if aimed:
-        var cb: Basis = cam.global_transform.basis
-        var right := Vector3(cb.x.x, 0.0, cb.x.z).normalized()
-        var fwd := Vector3(-cb.z.x, 0.0, -cb.z.z).normalized()
-        var dirw: Vector3 = (right * v.x + fwd * v.y).normalized()
-        rel = rad_to_deg(atan2(dirw.x, -dirw.z)) * off_sign
-        # ground shots never go above 0.7 power so they stay on the floor; LOFT always lifts the ball
-        power = lerpf(0.82, 1.0, mag) if loft else lerpf(0.4, 0.7, mag)
+    if not Settings.pro_controls:
+        # simple mode: the shot goes where the ball is pitched, LOFT only lifts it
+        rel = _auto_rel()
+        power = 0.9 if loft else 0.62
+    else:
+        var v: Vector2 = mui.get_dir()
+        var mag: float = clampf(v.length(), 0.0, 1.0)
+        aimed = mag >= 0.25
+        if aimed:
+            var cb: Basis = cam.global_transform.basis
+            var right := Vector3(cb.x.x, 0.0, cb.x.z).normalized()
+            var fwd := Vector3(-cb.z.x, 0.0, -cb.z.z).normalized()
+            var dirw: Vector3 = (right * v.x + fwd * v.y).normalized()
+            rel = rad_to_deg(atan2(dirw.x, -dirw.z)) * off_sign
+            power = lerpf(0.82, 1.0, mag) if loft else lerpf(0.4, 0.7, mag)
     # length based timing help: stepping out helps on full balls, hurts on short ones
     shot_mod = 1.0
     var pz: float = pitch_z
@@ -1781,7 +1816,7 @@ func _keeper_takes() -> void:
     else:
         _clip(keeper_a, [info[0] if ball.p.y > 0.6 else info[1]], false)
     var wide: bool = absf(x_at_bat) > 0.95 and (not swung or left_alone)
-    if advance_on and bat_side == "user" and not wide and not no_ball and absf(x_at_bat) < 0.8:
+    if advance_on and bat_side == "user" and not wide and not no_ball and absf(x_at_bat) < 0.8 and keeper_a.position.z < 12.5:
         var stump_p: float = 0.55 if bool(delivery_info.get("spin", false)) else 0.22
         if randf() < stump_p:
             _wicket("stumped", _keeper_name())

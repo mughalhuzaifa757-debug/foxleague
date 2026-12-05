@@ -718,7 +718,7 @@ func _build_settings() -> void:
     chk_adv.toggled.connect(_on_adv_toggled)
     inner.add_child(chk_adv)
     chk_pro = CheckButton.new()
-    chk_pro.text = "Pro batting controls (swipe to hit, no LOFT/ADVANCE/HIT buttons)"
+    chk_pro.text = "Professional batting controls (direction pad + HIT button). Off: tap anywhere to hit"
     chk_pro.toggled.connect(_on_pro_toggled)
     inner.add_child(chk_pro)
     lbl_lock = UI.wrap_label("", 20, 880.0)

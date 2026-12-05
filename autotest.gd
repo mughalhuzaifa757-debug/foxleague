@@ -88,7 +88,7 @@ func run_full() -> void:
             var ov: int = int(game.inn["balls"]) / 6
             if ov != last_over:
                 last_over = ov
-                print("[FULL] inn%d over %d: %d/%d extras %d t=%ds" % [game.inn_no + 1, ov, int(game.inn["runs"]), int(game.inn["wkts"]), int(game.inn["extras"]), (Time.get_ticks_msec() - t0) / 1000])
+                print("[FULL] inn%d over %d: %d/%d extras %d bowler=%s keeper_z=%.1f outside=%d/%d t=%ds" % [game.inn_no + 1, ov, int(game.inn["runs"]), int(game.inn["wkts"]), int(game.inn["extras"]), String(game.cur_bowler.get("btype", "-")), game.keeper_a.position.z, game._count_outside(), game._max_outside(), (Time.get_ticks_msec() - t0) / 1000])
                 if ov % 7 == 3:
                     await shot("over_%d" % ov)
         var key: String = "%d|%d|%d" % [st, int(game.inn.get("balls", 0)) if not game.inn.is_empty() else 0, game.inn_no]

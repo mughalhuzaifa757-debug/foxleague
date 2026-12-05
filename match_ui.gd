@@ -283,14 +283,13 @@ func show_bowl_panel(v: bool) -> void:
 
 ## pro: swipe mode is on, so only LEAVE and the timing bar are shown.
 func show_bat_controls(v: bool, pro: bool, timing: bool = true, adv: bool = true) -> void:
+    btn_loft.visible = v
     btn_leave.visible = v and adv
+    btn_adv.visible = v and adv
+    stance_pad.visible = v and adv
     timing_bar.visible = v and timing
-    var simple: bool = v and not pro
-    btn_loft.visible = simple
-    btn_adv.visible = simple and adv
-    stance_pad.visible = simple and adv
-    btn_hit.visible = simple
-    dir_pad.visible = simple
+    btn_hit.visible = v and pro
+    dir_pad.visible = v and pro
     if not v:
         btn_loft.set_on(false)
         btn_adv.set_on(false)
