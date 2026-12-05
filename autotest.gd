@@ -101,8 +101,11 @@ func run_full() -> void:
             break
         if st == game.St.WAIT:
             if game.bat_side == "opp":
+                if game.cur_bowler.is_empty():
+                    continue
                 if not got_bowl_shot:
                     got_bowl_shot = true
+                    await wait_real(0.5)
                     await shot("bowl_ui")
                 game._on_bowl_pressed()
                 bowled += 1
