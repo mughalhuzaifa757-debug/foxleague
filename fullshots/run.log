@@ -1,0 +1,51 @@
+Godot Engine v4.3.stable.official.77dcf97d8 - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:360)
+OpenGL API 4.5 (Core Profile) Mesa 23.2.1-1ubuntu3.1~22.04.4 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 15.0.7, 256 bits)
+
+[FOX] Assets loaded: 50 characters, 111 clips, 12 hand poses.
+[FOX] sounds loaded: 24
+[FULL] inn2 over 0: 0/0 extras 0 t=25s
+[FULL] inn2 over 1: 1/2 extras 0 t=136s
+[FULL] inn2 over 2: 6/3 extras 0 t=243s
+[FULL] inn2 over 3: 8/6 extras 2 t=381s
+[AUTOTEST] shot over_3
+[FULL] inn2 over 4: 11/7 extras 2 t=508s
+[FULL] inn2 over 5: 19/7 extras 2 t=617s
+[AUTOTEST] shot innings_break
+[FULL] inn3 over 0: 0/0 extras 0 t=666s
+[FULL] inn3 over 1: 11/0 extras 0 t=797s
+[FULL] inn3 over 2: 16/0 extras 0 t=912s
+[AUTOTEST] shot summary_real
+[FULL] RESULT: Lahore won by 10 wickets (103 balls left)
+[FULL] SCORECARD
+=== Karachi  19/9  (5.2 overs) ===
+Daniyal Rana  c Asad Malik b Asad Malik   0 (2)  4x0  6x0
+Noman Abbasi  c Kamran Siddiqui b Asad Malik   0 (2)  4x0  6x0
+Talha Ahmed  c Fahad Shah b Omer Rana   5 (6)  4x1  6x0
+Farhan Mirza  c Fahad Shah b Yasir Baig   0 (5)  4x0  6x0
+Faisal Shah  not out   1 (1)  4x0  6x0
+Shahid Awan  c Fahad Shah b Yasir Baig   0 (1)  4x0  6x0
+Hamza Javed  c Omer Rana b Yasir Baig   0 (1)  4x0  6x0
+Fahad Bhatti  not out   1 (2)  4x0  6x0
+Noman Niazi  c †Arslan Rana b Asad Malik   0 (4)  4x0  6x0
+Junaid Hashmi  c Asad Malik b Yasir Baig   10 (7)  4x0  6x0
+Shoaib Khan  c Asad Malik b Yasir Baig   0 (1)  4x0  6x0
+Extras: 2
+Bowling (Lahore):
+Asad Malik  2.0-0-4-3
+Omer Rana  2.0-0-13-1
+Yasir Baig  1.2-1-2-5
+Fall of wickets: 0-1 (Daniyal Rana, 0.2), 1-2 (Noman Abbasi, 0.5), 5-3 (Talha Ahmed, 1.5), 8-4 (Farhan Mirza, 2.4), 8-5 (Shahid Awan, 2.5), 8-6 (Hamza Javed, 3.0), 8-7 (Noman Niazi, 3.4), 19-8 (Junaid Hashmi, 5.1), 19-9 (Shoaib Khan, 5.2)
+
+=== Lahore  21/0  (2.5 overs) ===
+Rizwan Shah  not out   16 (9)  4x2  6x0
+Fahad Shah  not out   5 (8)  4x0  6x0
+Extras: 0
+Bowling (Karachi):
+Shoaib Khan  1.5-0-16-0
+Fahad Bhatti  1.0-0-5-0
+
+[FULL] finished bowled=43 swings=17 total_s=1024
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2284)
