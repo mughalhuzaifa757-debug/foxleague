@@ -326,7 +326,8 @@ func _refresh_lineup() -> void:
             nm += " †"
         r.add_child(_lp_cell(nm, 0, fg, 22))
         r.add_child(_lp_cell(str(int(p["bat"])), 70, fg, 22, true))
-        r.add_child(_lp_cell(str(int(p["bowl"])), 70, fg, 22, true))
+        var bowl_txt: String = str(int(p["bowl"])) if String(p["btype"]) != "" else "-"
+        r.add_child(_lp_cell(bowl_txt, 70, fg, 22, true))
         var bt: String = String(p["btype"])
         var bl: String = "-"
         if bt != "":
@@ -387,9 +388,12 @@ func _build_editor() -> void:
     var box: VBoxContainer = d["box"]
     box.add_child(UI.label("Edit player", 34, UI.ACCENT))
     var scroll := ScrollContainer.new()
-    scroll.custom_minimum_size = Vector2(960, 340)
+    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
     box.add_child(scroll)
     var h := UI.hbox(scroll, 24)
+    h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     var left := VBoxContainer.new()
     left.add_theme_constant_override("separation", 10)
     h.add_child(left)
@@ -429,7 +433,6 @@ func _build_editor() -> void:
     var row := UI.hbox(box)
     row.add_child(UI.button("Cancel", _on_edit_cancel, 200.0))
     row.add_child(UI.button("Save", _on_edit_save, 240.0))
-    UI.scrollify(box, 1, 1)
 
 
 func _on_edit(i: int) -> void:
