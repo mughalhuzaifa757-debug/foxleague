@@ -166,10 +166,6 @@ func run() -> void:
                 last_tag = tag
                 await shot("ask_" + tag)
             var pick: int = 0
-            if tag == "toss_choice":
-                pick = 1
-            if tag == "bowler":
-                pick = 0
             mui._on_ask_button(pick)
             last_tag = ""
             tosses += 1
@@ -191,6 +187,8 @@ func run() -> void:
                 pass
         elif st == game.St.FLIGHT and game.bat_side == "user":
             if shots_in_match < 40:
+                if shots_in_match == 0 or shots_in_match == 3:
+                    await shot("bat_flight")
                 await wait(0.15)
                 game.mui.dir_pad.val = Vector2(0.2, 0.8)
                 game.mui.btn_loft.set_on(shots_in_match % 3 == 0)
