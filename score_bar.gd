@@ -86,11 +86,11 @@ func _logo() -> TextureRect:
 
 func build() -> void:
     mouse_filter = Control.MOUSE_FILTER_IGNORE
-    set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-    offset_left = 180
-    offset_right = -100
-    offset_top = 6
-    offset_bottom = 90
+    set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+    offset_left = 60
+    offset_right = -60
+    offset_top = -92
+    offset_bottom = -8
     var row := HBoxContainer.new()
     row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     row.add_theme_constant_override("separation", 6)

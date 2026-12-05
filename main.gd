@@ -46,7 +46,7 @@ func _ready() -> void:
     Settings.settings_changed.connect(_apply_graphics)
     _apply_graphics()
     Settings.start_benchmark()
-    if "autotest" in OS.get_cmdline_user_args():
+    if "autotest" in OS.get_cmdline_user_args() or "autofull" in OS.get_cmdline_user_args():
         Settings.bench_done = true
         var at = load("res://autotest.gd")
         if at != null:

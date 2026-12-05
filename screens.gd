@@ -236,7 +236,7 @@ func _on_team_next() -> void:
 # ------------------------------------------------------------------ line-up
 
 func _build_lineup() -> void:
-    var d: Dictionary = UI.make_panel(self, 1180.0, true)
+    var d: Dictionary = UI.make_panel(self, 1300.0, true)
     panels["lineup"] = d["panel"]
     var box: VBoxContainer = d["box"]
     box.add_child(UI.label("Playing XI and batting order", 34, UI.ACCENT))
@@ -271,34 +271,76 @@ func _role_text(p: Dictionary) -> String:
     return "Spinner"
 
 
+func _lp_cell(text: String, w: float, col: Color, size: int = 21, right: bool = false) -> Label:
+    var l := UI.label(text, size, col)
+    if w > 0.0:
+        l.custom_minimum_size = Vector2(w, 0)
+    else:
+        l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    l.clip_text = true
+    if right:
+        l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    return l
+
+
+func _lp_panel(col: Color) -> PanelContainer:
+    var p := PanelContainer.new()
+    var s := StyleBoxFlat.new()
+    s.bg_color = col
+    s.content_margin_left = 12
+    s.content_margin_right = 8
+    s.content_margin_top = 2
+    s.content_margin_bottom = 2
+    p.add_theme_stylebox_override("panel", s)
+    return p
+
+
 func _refresh_lineup() -> void:
     for c in lineup_box.get_children():
         c.queue_free()
+    var white := Color(1, 1, 1)
+    var ink := Color(0.08, 0.08, 0.16)
+    var head := _lp_panel(Color(0.1, 0.5, 0.85))
+    var hh := HBoxContainer.new()
+    hh.add_theme_constant_override("separation", 6)
+    hh.add_child(_lp_cell("%s Innings (batting order)" % Data.TEAMS[int(cfg["user_team"])]["name"], 0, white, 22))
+    hh.add_child(_lp_cell("Bat", 70, white, 18, true))
+    hh.add_child(_lp_cell("Bowl", 70, white, 18, true))
+    hh.add_child(_lp_cell("Bowling type", 200, white, 18))
+    hh.add_child(_lp_cell("", 280, white, 18))
+    head.add_child(hh)
+    lineup_box.add_child(head)
     for i in user_order.size():
         var p: Dictionary = user_order[i]
+        var top2: bool = i < 2
+        var bg := Color(0.05, 0.55, 0.3) if top2 else Color(0.97, 0.97, 0.98)
+        var fg: Color = white if top2 else ink
+        var sub: Color = Color(0.85, 1, 0.9) if top2 else Color(0.4, 0.42, 0.5)
+        var pn := _lp_panel(bg)
         var r := HBoxContainer.new()
         r.add_theme_constant_override("separation", 6)
-        r.add_child(_cell("%d" % (i + 1), 40))
-        var nm: String = String(p["name"])
+        var nm: String = "%d  %s" % [i + 1, String(p["name"])]
         if p["captain"]:
-            nm += " (C)"
-        r.add_child(_cell(nm, 250))
-        r.add_child(_cell(_role_text(p), 150))
-        r.add_child(_cell("BAT %d" % int(p["bat"]), 100))
-        r.add_child(_cell("BOWL %d" % int(p["bowl"]), 110))
+            nm += " (c)"
+        if String(p["role"]) == "wk":
+            nm += " †"
+        r.add_child(_lp_cell(nm, 0, fg, 22))
+        r.add_child(_lp_cell(str(int(p["bat"])), 70, fg, 22, true))
+        r.add_child(_lp_cell(str(int(p["bowl"])), 70, fg, 22, true))
         var bt: String = String(p["btype"])
         var bl: String = "-"
         if bt != "":
             bl = String(Data.BOWL_TYPES[bt]["label"])
-        r.add_child(_cell(bl, 170))
-        var up := UI.button("Up", _on_move.bind(i, -1), 70.0, 44.0)
+        r.add_child(_lp_cell(bl, 200, sub, 18))
+        var up := UI.button("Up", _on_move.bind(i, -1), 80.0, 40.0)
         up.disabled = i == 0
         r.add_child(up)
-        r.add_child(UI.button("Edit", _on_edit.bind(i), 80.0, 44.0))
-        var dn := UI.button("Down", _on_move.bind(i, 1), 90.0, 44.0)
+        r.add_child(UI.button("Edit", _on_edit.bind(i), 90.0, 40.0))
+        var dn := UI.button("Down", _on_move.bind(i, 1), 90.0, 40.0)
         dn.disabled = i == user_order.size() - 1
         r.add_child(dn)
-        lineup_box.add_child(r)
+        pn.add_child(r)
+        lineup_box.add_child(pn)
 
 
 func _cell(text: String, w: float) -> Label:

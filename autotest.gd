@@ -29,7 +29,91 @@ func wait(s: float) -> void:
     await get_tree().create_timer(s).timeout
 
 
+func wait_real(s: float) -> void:
+    await get_tree().create_timer(s, true, false, true).timeout
+
+
+## Plays a whole 20 over match (bowling one innings, batting the other) and logs what happens.
+func run_full() -> void:
+    await wait_real(1.5)
+    var sc: Control = main.screens
+    sc.cfg["user_team"] = 0
+    sc.cfg["opp_team"] = 1
+    sc.user_order = Data.auto_order(Data.squads[Data.TEAMS[0]["id"]])
+    sc._refresh_setup()
+    sc.opt_overs.select(Data.OVER_CHOICES.find(20))
+    sc.show_panel("setup")
+    sc._on_go_toss()
+    Engine.time_scale = float(OS.get_environment("TIME_SCALE")) if OS.get_environment("TIME_SCALE") != "" else 6.0
+    var t0: int = Time.get_ticks_msec()
+    var last_key: String = ""
+    var last_change: int = Time.get_ticks_msec()
+    var last_over: int = -1
+    var tick: int = 0
+    var asks: int = 0
+    var swings: int = 0
+    var bowled: int = 0
+    while Time.get_ticks_msec() - t0 < 1500000:
+        await wait_real(0.25)
+        game = main.game
+        if game == null:
+            continue
+        var mui: Control = game.mui
+        if mui == null:
+            continue
+        if mui.ask_panel.visible:
+            var tag: String = mui.ask_tag
+            var pick: int = 0
+            if tag == "toss_choice":
+                pick = 1
+            elif tag == "bowler":
+                pick = asks % 3
+                asks += 1
+            elif tag == "break":
+                await shot("innings_break")
+            elif tag == "done":
+                pick = 1
+            mui._on_ask_button(pick)
+            continue
+        if game.sum_view != null and is_instance_valid(game.sum_view):
+            await shot("summary_real")
+            print("[FULL] RESULT: ", game.result_text)
+            print("[FULL] SCORECARD\n", game._scorecard_text())
+            break
+        var st: int = game.st
+        if not game.inn.is_empty():
+            var ov: int = int(game.inn["balls"]) / 6
+            if ov != last_over:
+                last_over = ov
+                print("[FULL] inn%d over %d: %d/%d extras %d t=%ds" % [game.inn_no + 1, ov, int(game.inn["runs"]), int(game.inn["wkts"]), int(game.inn["extras"]), (Time.get_ticks_msec() - t0) / 1000])
+                if ov % 7 == 3:
+                    await shot("over_%d" % ov)
+        var key: String = "%d|%d|%d" % [st, int(game.inn.get("balls", 0)) if not game.inn.is_empty() else 0, game.inn_no]
+        if key != last_key:
+            last_key = key
+            last_change = Time.get_ticks_msec()
+        elif Time.get_ticks_msec() - last_change > 45000:
+            print("[FULL] STUCK in state ", st, " bat_side=", game.bat_side)
+            await shot("stuck")
+            break
+        if st == game.St.WAIT:
+            if game.bat_side == "opp":
+                game._on_bowl_pressed()
+                bowled += 1
+        elif st == game.St.FLIGHT and game.bat_side == "user":
+            if randf() < 0.85:
+                await wait(0.12)
+                var ang: float = randf_range(-1.2, 1.2)
+                game._swipe_done(Vector2(sin(ang), -cos(ang) * randf_range(0.4, 1.0)) * 300.0)
+                swings += 1
+    print("[FULL] finished bowled=%d swings=%d total_s=%d" % [bowled, swings, (Time.get_ticks_msec() - t0) / 1000])
+    get_tree().quit()
+
+
 func run() -> void:
+    if "autofull" in OS.get_cmdline_user_args():
+        await run_full()
+        return
     await wait(1.5)
     var sc: Control = main.screens
     await shot("menu")

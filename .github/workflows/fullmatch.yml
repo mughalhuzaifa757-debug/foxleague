@@ -1,0 +1,38 @@
+name: Full match test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fullmatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install a virtual screen
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 mesa-vulkan-drivers libegl1 git || true
+      - name: Import the project
+        run: godot --headless --editor --quit > import.log 2>&1 || true
+      - name: Play a full 20 over match
+        run: |
+          mkdir -p fullshots
+          export SHOT_DIR=$PWD/fullshots
+          timeout 1700 xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --audio-driver Dummy --resolution 1600x720 --fixed-fps 20 -- autofull > fullshots/run.log 2>&1 || true
+          tail -60 fullshots/run.log
+      - name: Save results to a branch
+        run: |
+          git config --global --add safe.directory "$PWD"
+          git config user.name "playtest"
+          git config user.email "playtest@example.com"
+          git checkout --orphan fullmatch-shots
+          git rm -rf --cached . > /dev/null 2>&1 || true
+          git add -f fullshots
+          git commit -q -m "full match results"
+          git push -f origin fullmatch-shots

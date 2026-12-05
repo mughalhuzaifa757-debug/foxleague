@@ -79,18 +79,18 @@ func _build_board() -> void:
 func _build_messages() -> void:
     lbl_msg = UI.hud_label(self, 44)
     lbl_msg.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-    lbl_msg.offset_top = 150
-    lbl_msg.offset_bottom = 210
+    lbl_msg.offset_top = 60
+    lbl_msg.offset_bottom = 120
     lbl_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     lbl_sub = UI.hud_label(self, 26)
     lbl_sub.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-    lbl_sub.offset_top = 210
-    lbl_sub.offset_bottom = 250
+    lbl_sub.offset_top = 120
+    lbl_sub.offset_bottom = 160
     lbl_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     lbl_hint = UI.hud_label(self, 22)
     lbl_hint.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-    lbl_hint.offset_top = 100
-    lbl_hint.offset_bottom = 140
+    lbl_hint.offset_top = 10
+    lbl_hint.offset_bottom = 46
     lbl_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     lbl_speed = UI.hud_label(self, 28)
     lbl_speed.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -112,7 +112,7 @@ func _build_bowl_panel() -> void:
     bowl_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
     bowl_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
     bowl_panel.offset_right = -12
-    bowl_panel.offset_bottom = -10
+    bowl_panel.offset_bottom = -104
     var vb := VBoxContainer.new()
     vb.add_theme_constant_override("separation", 6)
     bowl_panel.add_child(vb)
