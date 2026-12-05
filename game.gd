@@ -796,8 +796,10 @@ func _player_of(side: String, a: Node3D) -> Dictionary:
 
 
 func _bowl_info() -> Dictionary:
-    var bt: String = String(cur_bowler["btype"])
-    if bt == "":
+    var bt: String = "medfast"
+    if not cur_bowler.is_empty():
+        bt = String(cur_bowler.get("btype", "medfast"))
+    if bt == "" or not Data.BOWL_TYPES.has(bt):
         bt = "medfast"
     return Data.BOWL_TYPES[bt]
 
@@ -1143,7 +1145,7 @@ func _update_preview() -> void:
 
 
 func _on_bowl_pressed() -> void:
-    if st != St.WAIT or bowl_side != "user":
+    if st != St.WAIT or bowl_side != "user" or cur_bowler.is_empty():
         return
     var info: Dictionary = _bowl_info()
     var spin: bool = bool(info["spin"])
