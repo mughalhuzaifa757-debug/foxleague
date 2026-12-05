@@ -44,6 +44,8 @@ const BOWL_TYPES := {
     "legspin": {"label": "Leg spin", "pace_lo": 18.0, "pace_hi": 25.0, "spin": true, "arm": 1, "away": true},
     "lao": {"label": "Left-arm spin", "pace_lo": 17.0, "pace_hi": 24.0, "spin": true, "arm": -1, "away": true},
     "lafast": {"label": "Left-arm fast", "pace_lo": 32.0, "pace_hi": 40.0, "spin": false, "arm": -1},
+    "lamed": {"label": "Left-arm fast-medium", "pace_lo": 28.0, "pace_hi": 34.0, "spin": false, "arm": -1, "mirror": true},
+    "lawrist": {"label": "Left-arm wrist spin", "pace_lo": 18.0, "pace_hi": 25.0, "spin": true, "arm": -1, "away": false, "mirror": true},
 }
 
 const FIRST_NAMES := ["Ali", "Hamza", "Usman", "Bilal", "Faisal", "Zain", "Saad", "Imran", "Kashif", "Adnan", "Rizwan", "Shahid",

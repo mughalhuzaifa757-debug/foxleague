@@ -16,6 +16,7 @@ var shadows: bool = false
 var fps_cap: int = 30
 var bat_cam: int = 0
 var bowl_cam: int = 0
+var show_landing: bool = true
 var pitch_i: int = 0
 var weather_i: int = 0
 var overs_i: int = 1
@@ -87,6 +88,7 @@ func _load() -> void:
     fps_cap = int(cf.get_value("gfx", "fps_cap", 30))
     bat_cam = clampi(int(cf.get_value("camera", "bat_cam", 0)), 0, 3)
     bowl_cam = clampi(int(cf.get_value("camera", "bowl_cam", 0)), 0, 3)
+    show_landing = bool(cf.get_value("camera", "show_landing", true))
     pitch_i = int(cf.get_value("match", "pitch_i", 0))
     weather_i = int(cf.get_value("match", "weather_i", 0))
     overs_i = int(cf.get_value("match", "overs_i", 1))
@@ -109,6 +111,7 @@ func save() -> void:
     cf.set_value("gfx", "fps_cap", fps_cap)
     cf.set_value("camera", "bat_cam", bat_cam)
     cf.set_value("camera", "bowl_cam", bowl_cam)
+    cf.set_value("camera", "show_landing", show_landing)
     cf.set_value("match", "pitch_i", pitch_i)
     cf.set_value("match", "weather_i", weather_i)
     cf.set_value("match", "overs_i", overs_i)

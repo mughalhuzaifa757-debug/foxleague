@@ -9,6 +9,7 @@ const StadiumS := preload("res://stadium.gd")
 const MatchUIS := preload("res://match_ui.gd")
 const UI := preload("res://ui_kit.gd")
 const ScorecardS := preload("res://scorecard.gd")
+const FieldMapS := preload("res://field_map.gd")
 
 const STUMP_Z := 10.06
 const BOWL_Z := -10.06
@@ -107,6 +108,14 @@ var lag_frames: int = 0
 var next_ball_pending: bool = false
 var tension: float = 0.0
 var sc_view: Control = null
+var radar: Control = null
+var field_custom: Array = []
+var field_overlay: Control = null
+var fe_map: Control = null
+var fe_msg: Label = null
+var land_ring: MeshInstance3D = null
+var radar_t: float = 0.0
+var show_landing: bool = true
 var left_alone: bool = false
 var x_at_bat: float = 0.0
 var break_text: String = ""
@@ -135,6 +144,14 @@ func start(config: Dictionary) -> void:
     mui.pause_pressed.connect(_on_pause)
     mui.answered.connect(_on_answered)
     mui.controls_changed.connect(_update_preview)
+    mui.field_pressed.connect(_open_field_editor)
+    mui.length_picked.connect(_on_length_picked)
+    radar = FieldMapS.new()
+    radar.position = Vector2(14.0, 58.0)
+    radar.size = Vector2(150.0, 150.0)
+    radar.visible = false
+    radar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    layer.add_child(radar)
     await get_tree().process_frame
     mui.set_msg("Preparing the stadium...")
     await get_tree().process_frame
@@ -225,8 +242,8 @@ func _build_ball() -> void:
 func _build_marker() -> void:
     marker = Node3D.new()
     var tm := TorusMesh.new()
-    tm.inner_radius = 0.14
-    tm.outer_radius = 0.24
+    tm.inner_radius = 0.24
+    tm.outer_radius = 0.42
     tm.rings = 20
     tm.ring_segments = 4
     var mi := MeshInstance3D.new()
@@ -256,17 +273,30 @@ func _build_marker() -> void:
     add_child(preview)
     # the imaginary line that shows the bowler's run-up side and the umpire's side
     var lm := BoxMesh.new()
-    lm.size = Vector3(0.05, 0.01, 14.0)
+    lm.size = Vector3(0.16, 0.012, 22.0)
     line_node = MeshInstance3D.new()
     line_node.mesh = lm
     var lmat := StandardMaterial3D.new()
     lmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    lmat.albedo_color = Color(1, 1, 1, 0.35)
+    lmat.albedo_color = Color(1.0, 0.95, 0.5, 0.55)
     lmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
     line_node.material_override = lmat
     line_node.position = Vector3(0.45, 0.03, -16.0)
     add_child(line_node)
     line_node.visible = false
+    var lr := TorusMesh.new()
+    lr.inner_radius = 0.32
+    lr.outer_radius = 0.5
+    lr.rings = 24
+    lr.ring_segments = 4
+    land_ring = MeshInstance3D.new()
+    land_ring.mesh = lr
+    var lrm := StandardMaterial3D.new()
+    lrm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    lrm.albedo_color = Color(0.3, 0.95, 1.0)
+    land_ring.material_override = lrm
+    land_ring.visible = false
+    add_child(land_ring)
 
 
 func _build_actors() -> void:
@@ -457,6 +487,7 @@ func _start_innings() -> void:
         inn["target"] = int(innings_done[0]["runs"]) + 1
     last_bowler_name = ""
     cur_bowler = {}
+    field_custom = []
     for a in all_actors:
         a.visible = false
     stad.reset_stumps()
@@ -544,11 +575,53 @@ func _put_nonstriker(bowler_x: float) -> void:
     _clip(nonstriker_a, ["general_idle"], true)
 
 
+func _preset_spots(nm: String) -> Array:
+    # right-hander positions: +x is the off side, +z is behind the batter
+    if nm == "attacking":
+        return [Vector3(1.8, 0, 12.8), Vector3(14.0, 0, 8.0), Vector3(19.0, 0, -7.0), Vector3(9.0, 0, -23.0),
+            Vector3(-9.0, 0, -23.0), Vector3(-23.0, 0, -6.0), Vector3(-15.0, 0, 5.0), Vector3(-17.0, 0, 40.0),
+            Vector3(10.0, 0, -52.0)]
+    if nm == "defensive":
+        return [Vector3(14.0, 0, 8.5), Vector3(22.0, 0, -8.0), Vector3(12.0, 0, -24.0), Vector3(-26.0, 0, -4.0),
+            Vector3(40.0, 0, -24.0), Vector3(-14.0, 0, -52.0), Vector3(-44.0, 0, -20.0), Vector3(-48.0, 0, 6.0),
+            Vector3(-18.0, 0, 40.0)]
+    return [Vector3(1.8, 0, 12.8), Vector3(14.0, 0, 8.5), Vector3(22.0, 0, -6.0), Vector3(12.0, 0, -24.0),
+        Vector3(-12.0, 0, -24.0), Vector3(-26.0, 0, -4.0), Vector3(-46.0, 0, 8.0), Vector3(-18.0, 0, 40.0),
+        Vector3(10.0, 0, -52.0)]
+
+
+func _powerplay_overs() -> int:
+    return maxi(1, int(round(float(total_overs) * 0.3)))
+
+
+func _max_outside() -> int:
+    var over_no: int = 0
+    if not inn.is_empty():
+        over_no = int(inn["balls"]) / 6
+    return 2 if over_no < _powerplay_overs() else 5
+
+
+func _auto_preset() -> String:
+    var over_no: int = 0
+    if not inn.is_empty():
+        over_no = int(inn["balls"]) / 6
+    if over_no < _powerplay_overs():
+        return "attacking"
+    if over_no >= total_overs - maxi(2, total_overs / 5):
+        return "defensive"
+    return "balanced"
+
+
+## Fielding positions for the current over, nearest to the bat first (so the best fielders get the deep spots).
 func _field_spots() -> Array:
-    var s: float = off_sign
-    return [Vector3(1.8 * s, 0, 12.8), Vector3(14.0 * s, 0, 8.5), Vector3(22.0 * s, 0, -6.0), Vector3(12.0 * s, 0, -24.0),
-        Vector3(-12.0 * s, 0, -24.0), Vector3(-26.0 * s, 0, -4.0), Vector3(-46.0 * s, 0, 8.0), Vector3(-18.0 * s, 0, 40.0),
-        Vector3(10.0 * s, 0, -52.0)]
+    var base: Array = _preset_spots(_auto_preset())
+    if not field_custom.is_empty() and bowl_side == "user":
+        base = field_custom
+    var out: Array = []
+    for v in base:
+        out.append(Vector3(v.x * off_sign, 0.0, v.z))
+    out.sort_custom(func(a, b): return Vector2(a.x, a.z).length() < Vector2(b.x, b.z).length())
+    return out
 
 
 func _setup_field_side() -> void:
@@ -596,6 +669,7 @@ func _setup_field_side() -> void:
 
 func _place_field() -> void:
     var spots: Array = _field_spots()
+    fielders.sort_custom(func(a, b): return float(fielder_players.get(a, {"field": 60.0})["field"]) < float(fielder_players.get(b, {"field": 60.0})["field"]))
     var rest_list: Array = fielders.duplicate()
     # re-assign spots by field order so left-handers flip the field
     var k: int = 0
@@ -620,7 +694,7 @@ func _place_field() -> void:
 
 
 func _setup_umpires() -> void:
-    _place(ump_a, Vector3(-1.1, 0.0, -12.4), Vector3(0.0, 0.0, 1.0))
+    _place(ump_a, Vector3(-0.6, 0.0, -12.1), Vector3(0.0, 0.0, 1.0))
     _clip(ump_a, ["umpire_idle"], true)
     ump_a.rate = 0.0
     _place(ump_b, Vector3(-17.0 * off_sign, 0.0, 8.84), Vector3(off_sign, 0.0, 0.0))
@@ -732,7 +806,7 @@ func _run_len() -> float:
     var bt: String = String(cur_bowler["btype"])
     if bt == "fast" or bt == "lafast":
         return 11.0
-    if bt == "medfast" or bt == "":
+    if bt == "medfast" or bt == "lamed" or bt == "":
         return 8.0
     return 3.2
 
@@ -749,7 +823,14 @@ func _delivery_clip() -> String:
         return "bowl_legspin_delivery"
     if bt == "lao":
         return "bowl_leftarm_orthodox_delivery"
+    if bt == "lawrist":
+        return "bowl_legspin_delivery"
     return "bowl_medium_fast_runup_and_delivery"
+
+
+## Left-arm medium and left-arm wrist spin reuse the right-arm animation, flipped like a mirror.
+func _bowl_mirror() -> bool:
+    return bool(_bowl_info().get("mirror", false))
 
 
 func _prepare_bowler_actor() -> void:
@@ -757,30 +838,33 @@ func _prepare_bowler_actor() -> void:
     var arm: float = float(info["arm"])
     var rnd: bool = mui.get_round() if mui.bowl_panel.visible else false
     rel_x = arm * (-0.95 if rnd else 0.45)
-    ump_a.position.x = -signf(rel_x) * 1.2
+    ump_a.position.x = -signf(rel_x) * 0.6
     run_end = Vector3(rel_x, 0.0, -9.35)
     run_start = Vector3(rel_x, 0.0, -9.35 - _run_len())
     bowler_a.rate = 0.0
     _place(bowler_a, run_start, Vector3(0.0, 0.0, 1.0))
+    var mir: bool = _bowl_mirror()
+    bowler_a.scale = Vector3(-1.0 if mir else 1.0, 1.0, 1.0)
     var bt: String = String(cur_bowler["btype"])
     var grip: String = "hand_ball_grip_fast"
     if bt == "offspin" or bt == "lao":
         grip = "hand_ball_grip_offspin"
-    elif bt == "legspin":
+    elif bt == "legspin" or bt == "lawrist":
         grip = "hand_ball_grip_legspin"
-    var lside: String = "left" if arm < 0.0 else "right"
-    var oside: String = "right" if arm < 0.0 else "left"
+    var lside: String = "left" if (arm < 0.0 and not mir) else "right"
+    var oside: String = "right" if lside == "left" else "left"
     bowler_a.set_hand(lside, grip)
     bowler_a.set_hand(oside, "hand_relaxed")
     _clip(bowler_a, ["bowl_idle_mark", "general_idle"], true)
     _put_nonstriker(rel_x)
-    ump_a.position = Vector3(-signf(rel_x) * 0.9, 0.0, -11.6)
-    line_node.position = Vector3(rel_x, 0.03, -16.0)
+    ump_a.position = Vector3(-signf(rel_x) * 0.6, 0.0, -12.1)
+    line_node.position = Vector3(rel_x, 0.03, -19.0)
     line_node.visible = true
 
 
 func _next_ball_ready() -> void:
     st = St.WAIT
+    land_ring.visible = false
     ball_node.visible = false
     ball_shadow.visible = false
     for t in trail:
@@ -851,6 +935,111 @@ func _move_marker_to(pos: Vector2) -> void:
     var gv: Vector3 = g
     marker_pos = Vector3(clampf(gv.x, -1.45, 1.45), 0.03, clampf(gv.z, -5.0, 9.2))
     _update_preview()
+
+
+func _on_length_picked(z: float) -> void:
+    if st == St.WAIT and bowl_side == "user":
+        marker_pos.z = z
+        _update_preview()
+
+
+func _open_field_editor() -> void:
+    if st != St.WAIT or bowl_side != "user" or field_overlay != null:
+        return
+    mui.show_bowl_panel(false)
+    field_overlay = Control.new()
+    field_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    layer.add_child(field_overlay)
+    var dim := ColorRect.new()
+    dim.color = Color(0, 0, 0, 0.72)
+    dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    field_overlay.add_child(dim)
+    var d: Dictionary = UI.make_panel(field_overlay, 0.0, true)
+    d["panel"].visible = true
+    var box: VBoxContainer = d["box"]
+    box.add_child(UI.label("Set your field  (drag the fielders)", 30, UI.ACCENT))
+    var hb := UI.hbox(box, 18)
+    hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    fe_map = FieldMapS.new()
+    fe_map.editable = true
+    fe_map.custom_minimum_size = Vector2(430.0, 330.0)
+    fe_map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    fe_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    fe_map.team_col = teams[bowl_side]["c1"]
+    fe_map.spots = _field_spots()
+    hb.add_child(fe_map)
+    var side := VBoxContainer.new()
+    side.add_theme_constant_override("separation", 8)
+    hb.add_child(side)
+    side.add_child(UI.button("Attacking", _fe_preset.bind("attacking"), 260.0, 50.0))
+    side.add_child(UI.button("Balanced", _fe_preset.bind("balanced"), 260.0, 50.0))
+    side.add_child(UI.button("Defensive", _fe_preset.bind("defensive"), 260.0, 50.0))
+    fe_msg = UI.wrap_label("", 19, 260.0)
+    side.add_child(fe_msg)
+    side.add_child(UI.button("Done", _fe_done, 260.0, 56.0))
+    side.add_child(UI.button("Cancel", _fe_close, 260.0, 50.0))
+    fe_map.changed.connect(_fe_changed)
+    _fe_changed()
+
+
+func _fe_preset(nm: String) -> void:
+    var out: Array = []
+    for v in _preset_spots(nm):
+        out.append(Vector3(v.x * off_sign, 0.0, v.z))
+    fe_map.spots = out
+    fe_map.queue_redraw()
+    _fe_changed()
+
+
+func _fe_changed() -> void:
+    var n: int = fe_map.outside_count()
+    var lim: int = _max_outside()
+    var txt: String = "Outside the 30-yard circle: %d (allowed: %d)" % [n, lim]
+    if lim == 2:
+        txt += "\nPowerplay: only 2 fielders may stand outside the circle."
+    fe_msg.text = txt
+
+
+func _fe_done() -> void:
+    if fe_map.outside_count() > _max_outside():
+        fe_msg.text = "Too many fielders outside the circle. Only %d are allowed right now." % _max_outside()
+        return
+    field_custom = []
+    for v in fe_map.spots:
+        field_custom.append(Vector3(v.x * off_sign, 0.0, v.z))
+    _place_field()
+    _fe_close()
+
+
+func _fe_close() -> void:
+    if field_overlay != null:
+        field_overlay.queue_free()
+        field_overlay = null
+    mui.show_bowl_panel(true)
+
+
+func _update_radar(delta: float) -> void:
+    radar_t += delta
+    if radar == null or radar_t < 0.1:
+        return
+    radar_t = 0.0
+    var show: bool = st != St.LOADING and st != St.TOSS and keeper_a != null and not fielders.is_empty()
+    radar.visible = show and field_overlay == null
+    if not radar.visible:
+        return
+    var pts: Array = []
+    for f in fielders:
+        if f.visible:
+            pts.append(f.position)
+    radar.live = pts
+    radar.keeper = keeper_a.position
+    if bowler_a != null:
+        radar.bowler = bowler_a.position
+    radar.team_col = teams[bowl_side]["c1"]
+    if ball != null:
+        radar.ball = ball.p
+    radar.show_ball = ball_node.visible
+    radar.queue_redraw()
 
 
 func _length_name(z: float) -> String:
@@ -1005,9 +1194,9 @@ func _start_delivery() -> void:
     rel_x = float(info["arm"]) * (-0.95 if rnd else 0.45)
     run_end = Vector3(rel_x, 0.0, -9.35)
     run_start = Vector3(rel_x, 0.0, -9.35 - _run_len())
-    ump_a.position = Vector3(-signf(rel_x) * 0.9, 0.0, -11.6)
+    ump_a.position = Vector3(-signf(rel_x) * 0.6, 0.0, -12.1)
     _put_nonstriker(rel_x)
-    line_node.position = Vector3(rel_x, 0.03, -16.0)
+    line_node.position = Vector3(rel_x, 0.03, -19.0)
     var d: Dictionary = _make_ball(cur_bowler, float(plan["speed"]), plan["target"], int(plan["swing"]), float(plan["spin"]), bool(plan["variation"]), rnd, false)
     ball = d["ball"]
     var skill: float = _rating(cur_bowler, "bowl")
@@ -1015,6 +1204,7 @@ func _start_delivery() -> void:
     if randf() < 0.012 + (1.0 - skill) * 0.02 and not free_hit_blocked():
         no_ball = true
     bowler_a.position = run_start
+    bowler_a.scale = Vector3(-1.0 if _bowl_mirror() else 1.0, 1.0, 1.0)
     bowler_a.face_dir(Vector3(0.0, 0.0, 1.0))
     var cn: String = _delivery_clip()
     if not _clip(bowler_a, [cn, "bowl_fast_runup_and_delivery"], false, 1.0, 0.0, 0.2):
@@ -1040,6 +1230,16 @@ func _release_ball() -> void:
     delivery_info = {"x": pr["pos"].x, "y": pr["pos"].y, "A": float(pr["t"]), "speed": float(plan["speed"]), "pitch_z": float(plan["target"].z),
         "ok": bool(pr["ok"]), "spin": bool(_bowl_info()["spin"])}
     pitch_z = float(plan["target"].z)
+    land_ring.visible = false
+    if bat_side == "user" and Settings.show_landing:
+        var sim = ball.duplicate_state()
+        var guard: int = 0
+        while sim.bounces == 0 and guard < 600:
+            sim.step(1.0 / 120.0)
+            guard += 1
+        if sim.bounces > 0:
+            land_ring.position = Vector3(sim.p.x, 0.04, sim.p.z)
+            land_ring.visible = true
     mui.set_speed("%d km/h" % int(float(plan["speed"]) * 3.6))
     swung = false
     left_alone = false
@@ -1334,6 +1534,7 @@ func _process(delta: float) -> void:
         if a.visible:
             a.tick(delta)
     _update_camera(delta)
+    _update_radar(delta)
     if stad != null:
         stad.process_frame(delta, cam.position)
     _monitor_fps(delta)
@@ -1403,6 +1604,7 @@ func _sub_step_ball(delta: float) -> void:
     for i in n:
         ball.step(dt)
     if ball.bounces > b0:
+        land_ring.visible = false
         Sfx.play("ball_bounce_pitch" if absf(ball.p.x) < 1.6 and absf(ball.p.z) < 10.2 else "ball_bounce_grass", clampf(sp0 / 30.0 - 1.0, -10.0, -2.0))
     ball_node.position = ball.p
     ball_shadow.position = Vector3(ball.p.x, 0.02, ball.p.z)
@@ -1420,6 +1622,8 @@ func _flight_step(delta: float) -> void:
     if bowler_a.finished and bowler_a.clip_name != "bowl_idle_mark":
         pass
     _sub_step_ball(delta)
+    if ball.p.z > -2.0:
+        keeper_a.position.x = move_toward(keeper_a.position.x, clampf(ball.p.x, -3.2, 3.2), 6.5 * delta)
     if bot_fire_in >= 0.0:
         bot_fire_in -= delta
         if bot_fire_in <= 0.0:
@@ -1466,7 +1670,11 @@ func _keeper_takes() -> void:
     ball_node.visible = false
     ball_shadow.visible = false
     var info: Array = ["keeper_take_ball_chest", "keeper_take_ball_low"]
-    _clip(keeper_a, [info[0] if ball.p.y > 0.6 else info[1]], false)
+    var kdx: float = ball.p.x - keeper_a.position.x
+    if absf(kdx) > 0.9:
+        _clip(keeper_a, ["keeper_dive_catch_right" if kdx > 0.0 else "keeper_dive_catch_left"], false)
+    else:
+        _clip(keeper_a, [info[0] if ball.p.y > 0.6 else info[1]], false)
     var wide: bool = absf(x_at_bat) > 0.95 and (not swung or left_alone)
     if wide and not free_hit_blocked():
         _finish_ball({"runs": 0, "wide": true, "text": "WIDE", "legal": false})
@@ -1528,14 +1736,29 @@ func _move_fielders(delta: float) -> void:
             continue
         var target: Vector3 = chase_target
         if f == second_chaser:
-            target = Vector3(ball.p.x, 0.0, ball.p.z)
+            target = Vector3(ball.p.x + 2.5, 0.0, ball.p.z + 2.5)
         var cur: Vector3 = f.position
         var tv := Vector3(target.x, 0.0, target.z)
         var fp: Dictionary = fielder_players.get(f, {"field": 60.0})
         var sp: float = 6.0 + float(fp["field"]) / 100.0 * 3.0
-        if cur.distance_to(tv) > 0.3:
+        var dist: float = cur.distance_to(tv)
+        if dist > 0.7:
             f.position = cur.move_toward(tv, sp * delta)
-            f.face_dir(tv - cur)
+            var want: float = atan2(tv.x - cur.x, tv.z - cur.z)
+            f.rotation.y = lerp_angle(f.rotation.y, want, clampf(delta * 9.0, 0.0, 1.0))
+            if f.clip_name != "field_run_chase":
+                _clip(f, ["field_run_chase"], true)
+        elif f.clip_name != "field_ready_stance":
+            _clip(f, ["field_ready_stance", "general_idle"], true)
+        # keep people from standing inside each other
+        for g2 in fielders + [keeper_a, bowler_a]:
+            if g2 == f or g2 == null or not g2.visible:
+                continue
+            var dd: Vector3 = f.position - g2.position
+            dd.y = 0.0
+            var l: float = dd.length()
+            if l < 1.0 and l > 0.001:
+                f.position += dd / l * (1.0 - l) * 0.5
     # when the ball is on the ground, the chaser keeps following it
     if chaser != null and ball.bounces > 0:
         chase_target = Vector3(ball.p.x, 0.0, ball.p.z)

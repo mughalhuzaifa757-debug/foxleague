@@ -6,19 +6,59 @@ const STUMP_Z := 10.06
 
 const GROUND_SHADER := """
 shader_type spatial;
-uniform vec3 c1 = vec3(0.16, 0.45, 0.18);
-uniform vec3 c2 = vec3(0.21, 0.53, 0.22);
+uniform vec3 c1 = vec3(0.13, 0.36, 0.14);
+uniform vec3 c2 = vec3(0.17, 0.43, 0.17);
 uniform float wet = 0.0;
 varying vec3 wp;
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float vn(vec2 p) {
+    vec2 i = floor(p); vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
-    float stripe = step(0.5, fract(wp.x / 6.0));
-    vec3 col = mix(c1, c2, stripe);
-    float n = h(floor(wp.xz * 2.0));
-    col *= 0.92 + 0.14 * n;
+    float r = length(wp.xz);
+    float stripe = step(0.5, fract(wp.x / 5.0));
+    float ring = step(0.5, fract(r / 7.0));
+    float mow = mix(stripe, ring, smoothstep(30.0, 34.0, r));
+    vec3 col = mix(c1, c2, mow * 0.8);
+    float n1 = vn(wp.xz * 0.35);
+    float n2 = vn(wp.xz * 2.3);
+    float n3 = vn(wp.xz * 11.0);
+    col *= 0.86 + 0.16 * n1 + 0.08 * n2 + 0.06 * n3;
+    col = mix(col, col * vec3(1.15, 1.05, 0.7), smoothstep(0.62, 0.9, n1) * 0.35);
+    col *= 1.0 - smoothstep(60.0, 66.0, r) * 0.25;
     col *= 1.0 - wet * 0.25;
     ALBEDO = col;
+    ROUGHNESS = 1.0;
+}
+"""
+
+const STAND_SHADER := """
+shader_type spatial;
+varying vec3 wp;
+varying vec3 wn;
+float h(float x) { return fract(sin(x * 12.9898) * 43758.5453); }
+void vertex() {
+    wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    wn = normalize((MODEL_NORMAL_MATRIX * NORMAL));
+}
+void fragment() {
+    vec3 col;
+    float ang = atan(wp.z, wp.x);
+    if (wn.y > 0.6) {
+        float blk = floor(ang * 55.0);
+        float k = h(blk);
+        vec3 seat = k < 0.5 ? vec3(0.12, 0.22, 0.45) : (k < 0.8 ? vec3(0.85, 0.85, 0.88) : vec3(0.7, 0.15, 0.12));
+        float row = step(0.18, fract(length(wp.xz) * 0.45));
+        col = seat * (0.55 + 0.45 * row);
+    } else {
+        float band = step(0.08, fract(wp.y * 0.5));
+        col = vec3(0.42, 0.43, 0.46) * (0.7 + 0.3 * band);
+        col *= 0.8 + 0.2 * h(floor(ang * 70.0));
+    }
+    ALBEDO = col * COLOR.rgb * 1.6;
     ROUGHNESS = 1.0;
 }
 """
@@ -349,11 +389,24 @@ func _build_stands() -> void:
         mm.set_instance_color(i, cols[i])
     var mmi := MultiMeshInstance3D.new()
     mmi.multimesh = mm
-    var sm := StandardMaterial3D.new()
-    sm.vertex_color_use_as_albedo = true
-    sm.roughness = 1.0
+    var sm := ShaderMaterial.new()
+    var sshader := Shader.new()
+    sshader.code = STAND_SHADER
+    sm.shader = sshader
     mmi.material_override = sm
     add_child(mmi)
+    # roof ring over the top tier
+    var roof := TorusMesh.new()
+    roof.inner_radius = 72.0
+    roof.outer_radius = 92.0
+    roof.rings = 72
+    roof.ring_segments = 3
+    var rmi := MeshInstance3D.new()
+    rmi.mesh = roof
+    rmi.scale = Vector3(1.0, 0.06, 1.0)
+    rmi.position = Vector3(0.0, 15.5, 0.0)
+    rmi.material_override = _mat(Color(0.22, 0.24, 0.28))
+    add_child(rmi)
 
     # advertising boards around the rope
     var ad := MultiMesh.new()

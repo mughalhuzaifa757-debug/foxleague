@@ -88,6 +88,12 @@ func run() -> void:
         var st: int = game.st
         if st == game.St.WAIT:
             if game.bat_side == "opp":
+                if bowled == 0:
+                    await shot("bowl_ui_first")
+                    game._open_field_editor()
+                    await wait(0.6)
+                    await shot("field_editor")
+                    game._fe_close()
                 game._on_bowl_pressed()
                 bowled += 1
                 if bowled == 2 or bowled == 6:

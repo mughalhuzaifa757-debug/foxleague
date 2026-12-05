@@ -6,6 +6,8 @@ signal bowl_pressed
 signal pause_pressed
 signal answered(tag, idx)
 signal controls_changed
+signal field_pressed
+signal length_picked(z)
 
 const UI := preload("res://ui_kit.gd")
 
@@ -192,6 +194,14 @@ func _build_bowl_panel() -> void:
     sr.add_child(sld_spin)
     spin_row = sr
     vb.add_child(sr)
+    var lr := HBoxContainer.new()
+    lr.add_theme_constant_override("separation", 8)
+    var lens: Array = [["Yorker", 8.0], ["Full", 6.3], ["Good", 4.6], ["Short", 2.2]]
+    for ln in lens:
+        var lb := UI.button(String(ln[0]), _on_length.bind(float(ln[1])), 100.0, 46.0)
+        lr.add_child(lb)
+    lr.add_child(UI.button("Field", _on_field, 100.0, 46.0))
+    vb.add_child(lr)
     var rr := HBoxContainer.new()
     rr.add_theme_constant_override("separation", 14)
     chk_round = CheckButton.new()
@@ -203,6 +213,14 @@ func _build_bowl_panel() -> void:
     vb.add_child(rr)
     add_child(bowl_panel)
     bowl_panel.visible = false
+
+
+func _on_length(z: float) -> void:
+    length_picked.emit(z)
+
+
+func _on_field() -> void:
+    field_pressed.emit()
 
 
 func _on_ctrl_changed(_v: float) -> void:

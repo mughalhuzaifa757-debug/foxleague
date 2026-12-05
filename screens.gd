@@ -37,6 +37,7 @@ var opt_preset: OptionButton
 var opt_fps: OptionButton
 var opt_batcam: OptionButton
 var opt_bowlcam: OptionButton
+var chk_landing: CheckButton
 var settings_return: String = "menu"
 var moon_row: Control
 
@@ -331,8 +332,8 @@ var ed_left: OptionButton
 var ed_keeper: CheckButton
 var ed_captain: CheckButton
 var ed_btype: OptionButton
-const BT_KEYS := ["", "fast", "medfast", "offspin", "legspin", "lafast", "lao"]
-const BT_NAMES := ["Does not bowl", "Right-arm fast", "Right-arm fast-medium", "Right-arm off spin", "Right-arm leg spin", "Left-arm fast", "Left-arm orthodox spin"]
+const BT_KEYS := ["", "fast", "medfast", "offspin", "legspin", "lafast", "lamed", "lao", "lawrist"]
+const BT_NAMES := ["Does not bowl", "Right-arm fast", "Right-arm fast-medium", "Right-arm off spin", "Right-arm leg spin", "Left-arm fast", "Left-arm fast-medium", "Left-arm orthodox spin", "Left-arm wrist spin"]
 var ed_info: Label
 var ed_msg: Label
 var ed_preview: Control = null
@@ -480,7 +481,7 @@ func _derive_role(p: Dictionary, keeper: bool) -> String:
         return "bat"
     if float(p["bat"]) >= 55.0:
         return "ar"
-    if bt == "fast" or bt == "medfast" or bt == "lafast":
+    if bt == "fast" or bt == "medfast" or bt == "lafast" or bt == "lamed":
         return "fast"
     return "spin"
 
@@ -633,6 +634,10 @@ func _build_settings() -> void:
     opt_bowlcam.item_selected.connect(_on_bowlcam)
     UI.row(inner, "Camera when batting", opt_batcam, 300.0)
     UI.row(inner, "Camera when bowling", opt_bowlcam, 300.0)
+    chk_landing = CheckButton.new()
+    chk_landing.text = "Show where the ball will land when batting"
+    chk_landing.toggled.connect(_on_landing_toggled)
+    inner.add_child(chk_landing)
     lbl_lock = UI.wrap_label("", 20, 880.0)
     inner.add_child(lbl_lock)
     lbl_rec = UI.wrap_label("", 20, 880.0)
@@ -683,6 +688,7 @@ func _refresh_settings() -> void:
     opt_fps.set_item_disabled(1, Settings.max_preset == 0)
     opt_batcam.select(Settings.bat_cam)
     opt_bowlcam.select(Settings.bowl_cam)
+    chk_landing.set_pressed_no_signal(Settings.show_landing)
     if Settings.max_preset < 2:
         lbl_lock.text = "Higher graphics options are locked because this phone cannot run them smoothly."
     else:
@@ -752,6 +758,11 @@ func _on_master(v: float) -> void:
 
 func _on_musicvol(v: float) -> void:
     Settings.music_volume = v
+    Settings.save()
+
+
+func _on_landing_toggled(on: bool) -> void:
+    Settings.show_landing = on
     Settings.save()
 
 
