@@ -114,12 +114,23 @@ var press_scroll: int = 0
 
 
 ## Cards ignore the mouse so a finger drag scrolls the list. A short tap picks the card under the finger.
+var drag_vel: float = 0.0
+var drag_on: bool = false
+
+
 func _on_teams_input(ev: InputEvent, scroll: ScrollContainer) -> void:
-    if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+    if ev is InputEventMouseMotion and drag_on:
+        var dx: float = (ev as InputEventMouseMotion).relative.x
+        scroll.scroll_horizontal = int(scroll.scroll_horizontal - dx)
+        drag_vel = lerpf(drag_vel, dx, 0.5)
+    elif ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
         if ev.pressed:
             press_pos = ev.position
             press_scroll = scroll.scroll_horizontal
+            drag_on = true
+            drag_vel = 0.0
         else:
+            drag_on = false
             if (ev.position - press_pos).length() < 22.0 and absi(scroll.scroll_horizontal - press_scroll) < 8:
                 for i in team_cards.size():
                     var c: Control = team_cards[i]
@@ -127,6 +138,15 @@ func _on_teams_input(ev: InputEvent, scroll: ScrollContainer) -> void:
                     if r.has_point(scroll.get_global_transform() * ev.position):
                         (team_cards[i] as Button).button_pressed = true
                         break
+            elif absf(drag_vel) > 2.0:
+                var tw := create_tween()
+                tw.tween_property(scroll, "scroll_horizontal", int(scroll.scroll_horizontal - drag_vel * 14.0), 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func _nudge_teams(dir: int) -> void:
+    var tw := create_tween()
+    tw.tween_property(teams_scroll, "scroll_horizontal", int(teams_scroll.scroll_horizontal + dir * 500), 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
 
 func _build_team_select() -> void:
     var d: Dictionary = UI.make_panel(self, 1200.0, true)
@@ -138,6 +158,7 @@ func _build_team_select() -> void:
     scroll.custom_minimum_size = Vector2(0, 280)
     scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
     scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    scroll.scroll_deadzone = 100000
     scroll.gui_input.connect(_on_teams_input.bind(scroll))
     teams_scroll = scroll
     box.add_child(scroll)
@@ -187,6 +208,8 @@ func _build_team_select() -> void:
         team_cards.append(card)
     var row := UI.hbox(box)
     row.add_child(UI.button("Back", _on_team_back, 200.0))
+    row.add_child(UI.button("<", _nudge_teams.bind(-1), 90.0))
+    row.add_child(UI.button(">", _nudge_teams.bind(1), 90.0))
     btn_team_next = UI.button("Select", _on_team_next, 300.0)
     row.add_child(btn_team_next)
 
