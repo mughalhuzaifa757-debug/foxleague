@@ -107,15 +107,38 @@ func _on_settings_from_menu() -> void:
 
 # ------------------------------------------------------------------ team select
 
+var teams_scroll: ScrollContainer = null
+var press_pos := Vector2.ZERO
+var press_scroll: int = 0
+
+
+## Cards ignore the mouse so a finger drag scrolls the list. A short tap picks the card under the finger.
+func _on_teams_input(ev: InputEvent, scroll: ScrollContainer) -> void:
+    if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+        if ev.pressed:
+            press_pos = ev.position
+            press_scroll = scroll.scroll_horizontal
+        else:
+            if (ev.position - press_pos).length() < 22.0 and absi(scroll.scroll_horizontal - press_scroll) < 8:
+                for i in team_cards.size():
+                    var c: Control = team_cards[i]
+                    var r := Rect2(c.global_position, c.size)
+                    if r.has_point(scroll.get_global_transform() * ev.position):
+                        (team_cards[i] as Button).button_pressed = true
+                        break
+
 func _build_team_select() -> void:
-    var d: Dictionary = UI.make_panel(self, 1200.0)
+    var d: Dictionary = UI.make_panel(self, 1200.0, true)
     panels["teams"] = d["panel"]
     var box: VBoxContainer = d["box"]
     lbl_team_title = UI.label("Choose your team", 36, UI.ACCENT)
     box.add_child(lbl_team_title)
     var scroll := ScrollContainer.new()
-    scroll.custom_minimum_size = Vector2(1150, 350)
+    scroll.custom_minimum_size = Vector2(0, 280)
+    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
     scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    scroll.gui_input.connect(_on_teams_input.bind(scroll))
+    teams_scroll = scroll
     box.add_child(scroll)
     var hb := HBoxContainer.new()
     hb.add_theme_constant_override("separation", 16)
@@ -125,7 +148,8 @@ func _build_team_select() -> void:
         var card := Button.new()
         card.toggle_mode = true
         card.button_group = card_group
-        card.custom_minimum_size = Vector2(240, 330)
+        card.custom_minimum_size = Vector2(240, 290)
+        card.mouse_filter = Control.MOUSE_FILTER_IGNORE
         card.toggled.connect(_on_card_toggled.bind(i))
         var vb := VBoxContainer.new()
         vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -134,7 +158,7 @@ func _build_team_select() -> void:
         vb.add_theme_constant_override("separation", 6)
         var tr := TextureRect.new()
         tr.texture = Assets.logo(String(t["id"]))
-        tr.custom_minimum_size = Vector2(170, 170)
+        tr.custom_minimum_size = Vector2(150, 150)
         tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
         tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
         tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -211,13 +235,14 @@ func _on_team_next() -> void:
 # ------------------------------------------------------------------ line-up
 
 func _build_lineup() -> void:
-    var d: Dictionary = UI.make_panel(self, 1180.0)
+    var d: Dictionary = UI.make_panel(self, 1180.0, true)
     panels["lineup"] = d["panel"]
     var box: VBoxContainer = d["box"]
     box.add_child(UI.label("Playing XI and batting order", 34, UI.ACCENT))
     box.add_child(UI.wrap_label("Best batters open, the wicketkeeper bats near the end of the middle order, fast bowlers bat last. Use the arrows to change it, or press Auto setup.", 18, 1120.0))
     var scroll := ScrollContainer.new()
-    scroll.custom_minimum_size = Vector2(1140, 380)
+    scroll.custom_minimum_size = Vector2(0, 120)
+    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
     box.add_child(scroll)
     lineup_box = VBoxContainer.new()
     lineup_box.add_theme_constant_override("separation", 4)
@@ -314,7 +339,7 @@ var ed_preview: Control = null
 
 
 func _build_editor() -> void:
-    var d: Dictionary = UI.make_panel(self, 1000.0)
+    var d: Dictionary = UI.make_panel(self, 1000.0, true)
     panels["editor"] = d["panel"]
     var box: VBoxContainer = d["box"]
     box.add_child(UI.label("Edit player", 34, UI.ACCENT))
@@ -361,6 +386,7 @@ func _build_editor() -> void:
     var row := UI.hbox(box)
     row.add_child(UI.button("Cancel", _on_edit_cancel, 200.0))
     row.add_child(UI.button("Save", _on_edit_save, 240.0))
+    UI.scrollify(box, 1, 1)
 
 
 func _on_edit(i: int) -> void:
@@ -469,7 +495,7 @@ func _on_reset_team() -> void:
 # ------------------------------------------------------------------ match setup
 
 func _build_setup() -> void:
-    var d: Dictionary = UI.make_panel(self, 1000.0)
+    var d: Dictionary = UI.make_panel(self, 1000.0, true)
     panels["setup"] = d["panel"]
     var box: VBoxContainer = d["box"]
     lbl_setup_title = UI.label("Match setup", 34, UI.ACCENT)
@@ -510,6 +536,7 @@ func _build_setup() -> void:
     var row := UI.hbox(box)
     row.add_child(UI.button("Back", _on_setup_back, 180.0))
     row.add_child(UI.button("Go to the toss", _on_go_toss, 340.0, 64.0))
+    UI.scrollify(box, 1, 1)
     _update_desc()
 
 
@@ -553,12 +580,13 @@ func _on_go_toss() -> void:
 # ------------------------------------------------------------------ settings
 
 func _build_settings() -> void:
-    var d: Dictionary = UI.make_panel(self, 960.0)
+    var d: Dictionary = UI.make_panel(self, 960.0, true)
     panels["settings"] = d["panel"]
     var box: VBoxContainer = d["box"]
     box.add_child(UI.label("Settings", 34, UI.ACCENT))
     var scroll := ScrollContainer.new()
-    scroll.custom_minimum_size = Vector2(920, 380)
+    scroll.custom_minimum_size = Vector2(0, 120)
+    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
     box.add_child(scroll)
     var inner := VBoxContainer.new()
     inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL

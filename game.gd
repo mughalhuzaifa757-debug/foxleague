@@ -8,6 +8,7 @@ const BallPhys := preload("res://ballphys.gd")
 const StadiumS := preload("res://stadium.gd")
 const MatchUIS := preload("res://match_ui.gd")
 const UI := preload("res://ui_kit.gd")
+const ScorecardS := preload("res://scorecard.gd")
 
 const STUMP_Z := 10.06
 const BOWL_Z := -10.06
@@ -20,7 +21,7 @@ const SHOT_REACH_LEG := 0.95
 enum St { LOADING, TOSS, WAIT, RUNUP, FLIGHT, PLAY, RESULT, BREAK, DONE }
 
 const CAMS := [
-    [Vector3(0.0, 4.3, -24.5), Vector3(0.0, 0.9, 6.5), 38.0],
+    [Vector3(0.0, 3.3, -17.5), Vector3(0.0, 1.0, 7.5), 31.0],
     [Vector3(0.0, 2.9, 17.5), Vector3(0.0, 0.9, -6.0), 52.0],
     [Vector3(17.0, 3.2, 0.0), Vector3(0.0, 1.0, 0.0), 58.0],
     [Vector3(0.0, 1.4, -14.5), Vector3(0.0, 1.0, 9.0), 52.0],
@@ -105,6 +106,12 @@ var lag_timer: float = 0.0
 var lag_frames: int = 0
 var next_ball_pending: bool = false
 var tension: float = 0.0
+var sc_view: Control = null
+var left_alone: bool = false
+var x_at_bat: float = 0.0
+var break_text: String = ""
+var done_head: String = ""
+var done_body: String = ""
 
 
 func _exit_tree() -> void:
@@ -613,7 +620,7 @@ func _place_field() -> void:
 
 
 func _setup_umpires() -> void:
-    _place(ump_a, Vector3(-0.9, 0.0, -11.6), Vector3(0.0, 0.0, 1.0))
+    _place(ump_a, Vector3(-1.1, 0.0, -12.4), Vector3(0.0, 0.0, 1.0))
     _clip(ump_a, ["umpire_idle"], true)
     ump_a.rate = 0.0
     _place(ump_b, Vector3(-17.0 * off_sign, 0.0, 8.84), Vector3(off_sign, 0.0, 0.0))
@@ -750,6 +757,7 @@ func _prepare_bowler_actor() -> void:
     var arm: float = float(info["arm"])
     var rnd: bool = mui.get_round() if mui.bowl_panel.visible else false
     rel_x = arm * (-0.95 if rnd else 0.45)
+    ump_a.position.x = -signf(rel_x) * 1.2
     run_end = Vector3(rel_x, 0.0, -9.35)
     run_start = Vector3(rel_x, 0.0, -9.35 - _run_len())
     bowler_a.rate = 0.0
@@ -778,6 +786,7 @@ func _next_ball_ready() -> void:
     for t in trail:
         t.visible = false
     swung = false
+    left_alone = false
     shot_pending = false
     ball_passed = false
     bot_fire_in = -1.0
@@ -1033,6 +1042,7 @@ func _release_ball() -> void:
     pitch_z = float(plan["target"].z)
     mui.set_speed("%d km/h" % int(float(plan["speed"]) * 3.6))
     swung = false
+    left_alone = false
     shot_pending = false
     ball_passed = false
     hit_time = 0.0
@@ -1416,6 +1426,7 @@ func _flight_step(delta: float) -> void:
             bot_fire_in = -1.0
             if bool(bot_shot["leave"]):
                 swung = true
+                left_alone = true
                 _clip(batter_a, ["bat_leave_alone"], false)
             else:
                 _commit_shot(float(bot_shot["rel"]), float(bot_shot["power"]), 0.0, bool(bot_shot["aimed"]), float(bot_shot["e"]))
@@ -1444,6 +1455,7 @@ func swung_hit() -> bool:
 
 
 func _ball_passes_batter() -> void:
+    x_at_bat = ball.p.x
     if not swung:
         # the batter did not play: maybe a leave
         _clip(batter_a, ["bat_leave_alone"], false, 1.0, 0.0, 0.1)
@@ -1455,7 +1467,7 @@ func _keeper_takes() -> void:
     ball_shadow.visible = false
     var info: Array = ["keeper_take_ball_chest", "keeper_take_ball_low"]
     _clip(keeper_a, [info[0] if ball.p.y > 0.6 else info[1]], false)
-    var wide: bool = absf(ball.p.x) > 1.2 and not swung
+    var wide: bool = absf(x_at_bat) > 0.95 and (not swung or left_alone)
     if wide and not free_hit_blocked():
         _finish_ball({"runs": 0, "wide": true, "text": "WIDE", "legal": false})
     elif no_ball:
@@ -1775,15 +1787,15 @@ func _handle_wicket() -> void:
     var new_a = _actor_of(bat_side, order[nxt])
     # animate: dismissed batter walks off, the next one walks in from the pavilion
     out_a.rate = 0.0
-    _clip(out_a, ["general_walk_off_dejected", "general_walk"], true)
-    out_a.face_dir(Vector3(-1.0, 0.0, 0.0))
+    _clip(out_a, ["general_walk"], true)
+    out_a.face_dir(Vector3(-1.0, 0.0, -0.3))
     new_a.remove_gear()
     _bat_gear(new_a)
     new_a.rate = 0.0
-    var start := Vector3(-62.0, 0.0, 2.0)
+    var start := Vector3(-14.0, 0.0, 6.0)
     _place(new_a, start, Vector3(1.0, 0.0, -0.1))
     _clip(new_a, ["general_jog", "general_walk"], true)
-    walk_anim = {"t": 0.0, "dur": 5.0, "out": out_a, "new": new_a, "out_from": Vector3(0.0, 0.0, 9.35), "out_to": Vector3(-66.0, 0.0, 0.0),
+    walk_anim = {"t": 0.0, "dur": 5.5, "out": out_a, "new": new_a, "out_from": Vector3(0.0, 0.0, 9.35), "out_to": Vector3(-8.0, 0.0, 7.0),
         "new_from": start, "new_to": Vector3(-0.5 * (-1.0 if order[nxt]["left"] else 1.0), 0.0, 9.35)}
     _put_nonstriker(rel_x)
     mui.set_msg("Next batter: %s" % order[nxt]["name"])
@@ -1864,7 +1876,8 @@ func _innings_end() -> void:
     innings_done.append(inn.duplicate(true))
     var summary: String = "%s: %d/%d in %s overs" % [inn["team"], int(inn["runs"]), int(inn["wkts"]), _overs_text(int(inn["balls"]))]
     if inn_no == 1:
-        mui.ask("break", "Innings break", "%s\n\n%s need %d runs to win." % [summary, teams[bowl_side]["name"], int(inn["runs"]) + 1], ["Start the second innings", "View scorecard"], 120.0)
+        break_text = "%s\n\n%s need %d runs to win." % [summary, teams[bowl_side]["name"], int(inn["runs"]) + 1]
+        _ask_break()
     else:
         _match_over()
 
@@ -1887,7 +1900,9 @@ func _match_over() -> void:
     var head: String = "You won!" if txt.begins_with(user_name) else ("Match tied" if txt.begins_with("The match") else "You lost")
     Sfx.play("win_jingle" if head == "You won!" else "lose_jingle")
     mui.set_msg("")
-    mui.ask("done", head, "%s\n%s %d/%d (%s)\n%s %d/%d (%s)" % [txt, a["team"], int(a["runs"]), int(a["wkts"]), _overs_text(int(a["balls"])), b["team"], int(b["runs"]), int(b["wkts"]), _overs_text(int(b["balls"]))], ["Scorecard", "Main menu"], 140.0)
+    done_head = head
+    done_body = "%s\n%s %d/%d (%s)\n%s %d/%d (%s)" % [txt, a["team"], int(a["runs"]), int(a["wkts"]), _overs_text(int(a["balls"])), b["team"], int(b["runs"]), int(b["wkts"]), _overs_text(int(b["balls"]))]
+    _ask_done()
 
 
 # ================================================================== answers & pause
@@ -1913,28 +1928,22 @@ func _on_answered(tag: String, idx: int) -> void:
         if idx == 0:
             _start_innings()
         else:
-            mui.ask("scorecard_break", "Scorecard", _scorecard_text(), ["Back"], 360.0)
-    elif tag == "scorecard_break":
-        mui.ask("break", "Innings break", "Second innings next.", ["Start the second innings"], 40.0)
+            _open_scorecard(_ask_break)
     elif tag == "done":
         if idx == 0:
-            mui.ask("scorecard_done", "Scorecard", _scorecard_text(), ["Back"], 360.0)
+            _open_scorecard(_ask_done)
         else:
             exit_to_menu.emit()
-    elif tag == "scorecard_done":
-        mui.ask("done", "Match finished", "Thanks for playing!", ["Scorecard", "Main menu"], 40.0)
     elif tag == "pause":
         if idx == 0:
             get_tree().paused = false
         elif idx == 1:
-            mui.ask("pause_card", "Scorecard", _scorecard_text(), ["Back"], 360.0)
+            _open_scorecard(_show_pause)
         elif idx == 2:
             settings_requested.emit()
         else:
             get_tree().paused = false
             exit_to_menu.emit()
-    elif tag == "pause_card":
-        _show_pause()
 
 
 func _on_pause() -> void:
@@ -1950,6 +1959,69 @@ func _show_pause() -> void:
 
 func resume_from_settings() -> void:
     _show_pause()
+
+
+func _ask_break() -> void:
+    mui.ask("break", "Innings break", break_text, ["Start the second innings", "View scorecard"], 120.0)
+
+
+func _ask_done() -> void:
+    mui.ask("done", done_head, done_body, ["Scorecard", "Main menu"], 140.0)
+
+
+func _open_scorecard(back: Callable) -> void:
+    if sc_view != null:
+        sc_view.queue_free()
+    sc_view = ScorecardS.new()
+    sc_view.theme = UI.make_theme()
+    sc_view.process_mode = Node.PROCESS_MODE_ALWAYS
+    layer.add_child(sc_view)
+    sc_view.build(_scorecard_data())
+    sc_view.closed.connect(_close_scorecard.bind(back))
+
+
+func _close_scorecard(back: Callable) -> void:
+    if sc_view != null:
+        sc_view.queue_free()
+        sc_view = null
+    back.call()
+
+
+func _scorecard_data() -> Array:
+    var out: Array = []
+    var list: Array = innings_done.duplicate()
+    if not inn.is_empty() and (innings_done.is_empty() or innings_done[innings_done.size() - 1]["side"] != inn["side"] or int(innings_done[innings_done.size() - 1]["balls"]) != int(inn["balls"])):
+        list.append(inn)
+    for iv in list:
+        var order: Array = teams[iv["side"]]["order"]
+        var batters: Array = []
+        var dnb: Array = []
+        for i in 11:
+            var s: Dictionary = iv["stats"][i]
+            var nm: String = String(order[i]["name"])
+            if bool(order[i]["captain"]):
+                nm += " (c)"
+            if String(order[i]["role"]) == "wk":
+                nm += " †"
+            if not bool(s["in"]) and String(s["out"]) == "":
+                dnb.append(String(order[i]["name"]))
+                continue
+            var how: String = String(s["out"]) if String(s["out"]) != "" else "not out"
+            var sr: String = "0.0"
+            if int(s["balls"]) > 0:
+                sr = "%.1f" % (float(s["runs"]) * 100.0 / float(s["balls"]))
+            batters.append({"name": nm, "how": how, "r": s["runs"], "b": s["balls"], "f": s["fours"], "s": s["sixes"], "sr": sr})
+        var bowlers: Array = []
+        for k in iv["bstats"].keys():
+            var b: Dictionary = iv["bstats"][k]
+            var eco: String = "0.00"
+            if int(b["b"]) > 0:
+                eco = "%.2f" % (float(b["r"]) * 6.0 / float(b["b"]))
+            bowlers.append({"name": String(k), "o": _overs_text(int(b["b"])), "m": b["m"], "r": b["r"], "w": b["w"], "eco": eco})
+        out.append({"title": "%s %d/%d" % [iv["code"], int(iv["runs"]), int(iv["wkts"])], "team": iv["team"], "runs": iv["runs"], "wkts": iv["wkts"],
+            "overs": _overs_text(int(iv["balls"])), "extras": iv["extras"], "batters": batters, "dnb": ", ".join(PackedStringArray(dnb)),
+            "bowlers": bowlers, "fow": ", ".join(PackedStringArray(iv["fow"]))})
+    return out
 
 
 func _scorecard_text() -> String:

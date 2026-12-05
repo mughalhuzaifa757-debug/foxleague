@@ -81,8 +81,6 @@ func run() -> void:
                 pick = 1
             if tag == "bowler":
                 pick = 0
-            if tag == "scorecard_break" or tag == "scorecard_done" or tag == "pause_card":
-                pick = 0
             mui._on_ask_button(pick)
             last_tag = ""
             tosses += 1
@@ -112,14 +110,10 @@ func run() -> void:
             await shot("second_innings")
             break
     await shot("final")
-    game._on_pause()
-    await wait(0.5)
-    mui_card(game)
-    await wait(0.6)
+    game._open_scorecard(game._show_pause)
+    await wait(0.8)
     await shot("scorecard")
     print("[AUTOTEST] done")
     get_tree().quit()
 
 
-func mui_card(g: Node3D) -> void:
-    g.mui.ask("pause_card", "Scorecard", g._scorecard_text(), ["Back"], 360.0)

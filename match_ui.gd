@@ -333,7 +333,8 @@ func ask(tag: String, title: String, body: String, options: Array, body_height: 
     ask_tag = tag
     ask_title.text = title
     ask_body.text = body
-    ask_scroll.custom_minimum_size = Vector2(860, body_height)
+    var max_h: float = maxf(get_viewport_rect().size.y - 90.0 - 70.0 * float(options.size()), 60.0)
+    ask_scroll.custom_minimum_size = Vector2(860, minf(body_height, max_h))
     for c in ask_buttons.get_children():
         c.queue_free()
     for i in options.size():

@@ -108,6 +108,7 @@ func build(w: Dictionary, p: Dictionary, moon_phase: int) -> void:
     _build_sky_and_light(moon_phase)
     _build_ground()
     _build_stumps()
+    _build_lines()
     _build_stands()
     _build_pavilion()
     _build_floodlights()
@@ -284,6 +285,21 @@ func _build_stumps() -> void:
             arr.append(b)
             stump_home[b] = b.transform
         stumps[end] = arr
+
+
+## Painted lines: popping and bowling creases, return creases, and the wide guidelines.
+func _build_lines() -> void:
+    var white := Color(0.96, 0.96, 0.94)
+    var y: float = 0.016
+    for sgn in [-1.0, 1.0]:
+        var pz: float = sgn * (STUMP_Z - 1.22)
+        _box(Vector3(3.66, 0.003, 0.05), white, Vector3(0.0, y, pz))
+        _box(Vector3(2.64, 0.003, 0.05), white, Vector3(0.0, y, sgn * STUMP_Z))
+        for sx in [-1.32, 1.32]:
+            _box(Vector3(0.05, 0.003, 2.4), white, Vector3(sx, y, sgn * (STUMP_Z - 0.6)))
+    var guide := Color(1.0, 0.95, 0.4)
+    for sx in [-0.9, 0.9]:
+        _box(Vector3(0.04, 0.003, 17.6), guide, Vector3(sx, y + 0.001, 0.0))
 
 
 func hit_stumps(end: String) -> void:

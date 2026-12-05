@@ -68,12 +68,23 @@ static func button(text: String, cb: Callable, w: float = 280.0, h: float = 58.0
 
 
 ## Returns {"panel", "box"}. Panel is centred; box is a VBox inside it.
-static func make_panel(parent: Control, width: float) -> Dictionary:
+## full = true makes the panel fill most of the screen (for tall screens), so nothing runs off the screen.
+static func make_panel(parent: Control, width: float, full: bool = false) -> Dictionary:
     var panel := PanelContainer.new()
-    panel.custom_minimum_size = Vector2(width, 0)
-    panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-    panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-    panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+    if full:
+        panel.anchor_left = 0.03
+        panel.anchor_right = 0.97
+        panel.anchor_top = 0.04
+        panel.anchor_bottom = 0.96
+        panel.offset_left = 0.0
+        panel.offset_right = 0.0
+        panel.offset_top = 0.0
+        panel.offset_bottom = 0.0
+    else:
+        panel.custom_minimum_size = Vector2(width, 0)
+        panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+        panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+        panel.grow_vertical = Control.GROW_DIRECTION_BOTH
     var margin := MarginContainer.new()
     margin.add_theme_constant_override("margin_left", 18)
     margin.add_theme_constant_override("margin_right", 18)
@@ -81,11 +92,32 @@ static func make_panel(parent: Control, width: float) -> Dictionary:
     margin.add_theme_constant_override("margin_bottom", 12)
     var vb := VBoxContainer.new()
     vb.add_theme_constant_override("separation", 10)
+    vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
     margin.add_child(vb)
     panel.add_child(margin)
     parent.add_child(panel)
     panel.visible = false
     return {"panel": panel, "box": vb}
+
+
+## Move the middle children of a VBox into a scroll area that fills the free space.
+## The first keep_top and last keep_bottom children (title, buttons) stay fixed and always visible.
+static func scrollify(box: VBoxContainer, keep_top: int, keep_bottom: int) -> ScrollContainer:
+    var kids: Array = box.get_children()
+    var scroll := ScrollContainer.new()
+    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    var inner := VBoxContainer.new()
+    inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    inner.add_theme_constant_override("separation", 10)
+    scroll.add_child(inner)
+    for i in range(keep_top, kids.size() - keep_bottom):
+        box.remove_child(kids[i])
+        inner.add_child(kids[i])
+    box.add_child(scroll)
+    box.move_child(scroll, keep_top)
+    return scroll
 
 
 static func row(parent: Control, text: String, control: Control, label_w: float = 240.0) -> void:
