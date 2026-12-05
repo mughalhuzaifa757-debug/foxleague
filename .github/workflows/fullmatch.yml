@@ -2,6 +2,10 @@ name: Full match test
 
 on:
   workflow_dispatch:
+    inputs:
+      overs:
+        description: "Overs per side"
+        default: "20"
 
 permissions:
   contents: write
@@ -25,6 +29,7 @@ jobs:
           mkdir -p fullshots
           export SHOT_DIR=$PWD/fullshots
           export TIME_SCALE=1
+          export OVERS=${{ github.event.inputs.overs || 20 }}
           timeout 6000 xvfb-run -a -s "-screen 0 1000x450x24" godot --rendering-driver opengl3 --audio-driver Dummy --resolution 1000x450 --fixed-fps 20 -- autofull > fullshots/run.log 2>&1 || true
           tail -60 fullshots/run.log
       - name: Save results to a branch

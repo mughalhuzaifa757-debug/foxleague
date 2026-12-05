@@ -41,7 +41,8 @@ func run_full() -> void:
     sc.cfg["opp_team"] = 1
     sc.user_order = Data.auto_order(Data.squads[Data.TEAMS[0]["id"]])
     sc._refresh_setup()
-    sc.opt_overs.select(Data.OVER_CHOICES.find(20))
+    var want_overs: int = int(OS.get_environment("OVERS")) if OS.get_environment("OVERS") != "" else 20
+    sc.opt_overs.select(maxi(Data.OVER_CHOICES.find(want_overs), 0))
     sc.show_panel("setup")
     sc._on_go_toss()
     Engine.time_scale = float(OS.get_environment("TIME_SCALE")) if OS.get_environment("TIME_SCALE") != "" else 6.0
@@ -53,6 +54,8 @@ func run_full() -> void:
     var asks: int = 0
     var swings: int = 0
     var bowled: int = 0
+    var got_bat_shot: bool = false
+    var got_bowl_shot: bool = false
     while Time.get_ticks_msec() - t0 < 6000000:
         await wait_real(0.25)
         game = main.game
@@ -98,9 +101,15 @@ func run_full() -> void:
             break
         if st == game.St.WAIT:
             if game.bat_side == "opp":
+                if not got_bowl_shot:
+                    got_bowl_shot = true
+                    await shot("bowl_ui")
                 game._on_bowl_pressed()
                 bowled += 1
         elif st == game.St.FLIGHT and game.bat_side == "user":
+            if not got_bat_shot:
+                got_bat_shot = true
+                await shot("bat_ui")
             if randf() < 0.9:
                 var guard: int = 0
                 while game.st == game.St.FLIGHT and game._remaining_time() > game.IDEAL_LEAD + 0.03 and guard < 200:
