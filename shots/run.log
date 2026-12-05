@@ -1,0 +1,34 @@
+Godot Engine v4.3.stable.official.77dcf97d8 - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:360)
+OpenGL API 4.5 (Core Profile) Mesa 23.2.1-1ubuntu3.1~22.04.4 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 15.0.7, 256 bits)
+
+[FOX] Assets loaded: 50 characters, 111 clips, 12 hand poses.
+[FOX] sounds loaded: 24
+[AUTOTEST] shot menu
+[AUTOTEST] shot team_select
+[AUTOTEST] shot lineup
+[AUTOTEST] shot editor
+[AUTOTEST] shot setup
+[AUTOTEST] shot settings
+[AUTOTEST] shot ask_toss_flip
+[AUTOTEST] shot ask_toss_choice
+[AUTOTEST] shot bowl_ui_first
+[AUTOTEST] shot field_editor
+[AUTOTEST] shot bowl_ui
+[AUTOTEST] shot ask_bowler
+[AUTOTEST] shot bowling_flight
+[AUTOTEST] shot ball_in_play
+[AUTOTEST] shot ball_in_play
+[AUTOTEST] shot ball_in_play
+[AUTOTEST] shot ball_in_play
+[AUTOTEST] shot ball_in_play
+[AUTOTEST] shot ball_in_play
+[AUTOTEST] shot bowling_flight
+[AUTOTEST] shot ball_in_play
+[AUTOTEST] shot ball_in_play
+[AUTOTEST] shot ask_bowler
+[AUTOTEST] shot final
+[AUTOTEST] shot scorecard
+[AUTOTEST] shot summary
+[AUTOTEST] done
