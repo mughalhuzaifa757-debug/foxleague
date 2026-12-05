@@ -909,7 +909,7 @@ func _next_ball_ready() -> void:
         marker.visible = true
         marker_pos.x = clampf(marker_pos.x, -1.3, 1.3)
         _update_preview()
-        mui.set_hint("Drag on the pitch to place the landing marker, set pace and swing, then BOWL!")
+        mui.set_hint("Set the landing spot and swing, then tap the speed bar.")
         _prepare_bowler_actor()
     else:
         mui.show_bowl_panel(false)
@@ -918,7 +918,7 @@ func _next_ball_ready() -> void:
         if Settings.pro_controls:
             mui.set_hint("Swipe in the direction you want to hit. Swipe when the ball is about to reach you.")
         else:
-            mui.set_hint("Point the bat pad where you want to hit, then tap HIT when the pointer is in the green. LOFT lifts the ball, ADVANCE steps out.")
+            mui.set_hint("Aim with the bat pad. Tap HIT in the green.")
         mui.show_bat_controls(true, Settings.pro_controls, Settings.timing_bar, Settings.adv_buttons)
         mui.reset_toggles()
         advance_on = false
