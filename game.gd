@@ -1389,7 +1389,7 @@ func _bot_plan_shot() -> void:
     var s: float = _rating(p, "bat")
     var pitch: Dictionary = cfg["pitch"]
     var diff: float = 1.0
-    var sigma: float = lerpf(0.15, 0.05, s) * (0.8 + float(delivery_info["speed"]) / 55.0) * (1.0 + float(pitch["var"]) * 2.0) * diff
+    var sigma: float = lerpf(0.12, 0.04, s) * (0.75 + float(delivery_info["speed"]) / 80.0) * (1.0 + float(pitch["var"]) * 1.5) * diff
     var e: float = clampf(randfn(0.0, sigma), -0.3, 0.3)
     var off_rel: float = float(delivery_info["x"]) * off_sign
     var rel: float
