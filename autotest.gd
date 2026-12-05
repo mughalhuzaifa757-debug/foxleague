@@ -119,6 +119,16 @@ func run() -> void:
     game._open_scorecard(game._show_pause)
     await wait(0.8)
     await shot("scorecard")
+    game.sc_view.queue_free()
+    game.sc_view = null
+    if game.innings_done.size() < 2:
+        game.innings_done.append(game.inn.duplicate(true))
+        if game.innings_done.size() < 2:
+            game.innings_done.append(game.inn.duplicate(true))
+    game.result_text = "Karachi won by 5 wickets (12 balls left)"
+    game._ask_done()
+    await wait(0.8)
+    await shot("summary")
     print("[AUTOTEST] done")
     get_tree().quit()
 

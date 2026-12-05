@@ -9,6 +9,7 @@ const StadiumS := preload("res://stadium.gd")
 const MatchUIS := preload("res://match_ui.gd")
 const UI := preload("res://ui_kit.gd")
 const ScorecardS := preload("res://scorecard.gd")
+const SummaryS := preload("res://summary.gd")
 const FieldMapS := preload("res://field_map.gd")
 
 const STUMP_Z := 10.06
@@ -108,6 +109,8 @@ var lag_frames: int = 0
 var next_ball_pending: bool = false
 var tension: float = 0.0
 var sc_view: Control = null
+var sum_view: Control = null
+var result_text: String = ""
 var radar: Control = null
 var field_custom: Array = []
 var field_overlay: Control = null
@@ -2121,6 +2124,7 @@ func _match_over() -> void:
         txt = "%s won by %d run%s" % [a["team"], m, "" if m == 1 else "s"]
     else:
         txt = "The match is tied!"
+    result_text = txt
     var user_name: String = teams["user"]["name"]
     var head: String = "You won!" if txt.begins_with(user_name) else ("Match tied" if txt.begins_with("The match") else "You lost")
     Sfx.play("win_jingle" if head == "You won!" else "lose_jingle")
@@ -2191,7 +2195,30 @@ func _ask_break() -> void:
 
 
 func _ask_done() -> void:
-    mui.ask("done", done_head, done_body, ["Scorecard", "Main menu"], 140.0)
+    if sum_view != null:
+        sum_view.queue_free()
+    sum_view = SummaryS.new()
+    sum_view.theme = UI.make_theme()
+    sum_view.process_mode = Node.PROCESS_MODE_ALWAYS
+    layer.add_child(sum_view)
+    var logos: Array = [Assets.logo(String(teams[innings_done[0]["side"]]["id"])), Assets.logo(String(teams[innings_done[1]["side"]]["id"]))]
+    sum_view.build(_scorecard_data(), result_text, logos)
+    sum_view.scorecard_pressed.connect(_summary_scorecard)
+    sum_view.menu_pressed.connect(_summary_menu)
+
+
+func _summary_scorecard() -> void:
+    if sum_view != null:
+        sum_view.queue_free()
+        sum_view = null
+    _open_scorecard(_ask_done)
+
+
+func _summary_menu() -> void:
+    if sum_view != null:
+        sum_view.queue_free()
+        sum_view = null
+    exit_to_menu.emit()
 
 
 func _open_scorecard(back: Callable) -> void:
@@ -2201,7 +2228,7 @@ func _open_scorecard(back: Callable) -> void:
     sc_view.theme = UI.make_theme()
     sc_view.process_mode = Node.PROCESS_MODE_ALWAYS
     layer.add_child(sc_view)
-    sc_view.build(_scorecard_data())
+    sc_view.build(_scorecard_data(), result_text)
     sc_view.closed.connect(_close_scorecard.bind(back))
 
 
@@ -2277,29 +2304,47 @@ func _scorecard_text() -> String:
 
 # ================================================================== HUD
 
+func _short(nm: String) -> String:
+    var parts: PackedStringArray = nm.split(" ")
+    return parts[parts.size() - 1].to_upper()
+
+
 func _update_hud() -> void:
     if inn.is_empty():
         return
     var bt: Dictionary = teams[bat_side]
     var order: Array = bt["order"]
-    var s: Dictionary = inn["stats"][int(inn["striker"])]
-    var n: Dictionary = inn["stats"][int(inn["non"])]
     var d: Dictionary = {}
     d["logo"] = Assets.logo(String(bt["id"]))
-    d["score"] = "%s  %d/%d" % [bt["code"], int(inn["runs"]), int(inn["wkts"])]
+    var ot: Dictionary = teams[bowl_side]
+    d["opp_logo"] = Assets.logo(String(ot["id"]))
+    d["code"] = bt["code"]
+    d["opp_code"] = ot["code"]
+    d["runs"] = int(inn["runs"])
+    d["wkts"] = int(inn["wkts"])
     var balls: int = int(inn["balls"])
-    var crr: float = float(inn["runs"]) / maxf(float(balls) / 6.0, 0.17)
-    d["over"] = "Overs %s / %d    RR %.2f" % [_overs_text(balls), total_overs, crr]
-    d["bats"] = "%s* %d (%d)    %s %d (%d)" % [order[int(inn["striker"])]["name"], int(s["runs"]), int(s["balls"]), order[int(inn["non"])]["name"], int(n["runs"]), int(n["balls"])]
+    d["overs"] = _overs_text(balls)
+    var ia: int = mini(int(inn["striker"]), int(inn["non"]))
+    var ib: int = maxi(int(inn["striker"]), int(inn["non"]))
+    var lst: Array = []
+    for k in [ia, ib]:
+        var s: Dictionary = inn["stats"][k]
+        var star: String = "> " if k == int(inn["striker"]) else "  "
+        lst.append([star + _short(String(order[k]["name"])), int(s["runs"]), int(s["balls"])])
+    d["bats_list"] = lst
     if not cur_bowler.is_empty() and inn["bstats"].has(cur_bowler["name"]):
         var b: Dictionary = inn["bstats"][cur_bowler["name"]]
-        d["bowl"] = "%s  %s-%d-%d    %s" % [cur_bowler["name"], _overs_text(int(b["b"])), int(b["r"]), int(b["w"]), " ".join(PackedStringArray(inn["over_log"]))]
+        d["bowler"] = _short(String(cur_bowler["name"]))
+        d["fig"] = "%d-%d  %s" % [int(b["w"]), int(b["r"]), _overs_text(int(b["b"]))]
+        d["over_log"] = inn["over_log"].duplicate()
     else:
-        d["bowl"] = ""
+        d["bowler"] = ""
+        d["fig"] = ""
+        d["over_log"] = []
     if inn_no == 2:
         var need: int = int(inn["target"]) - int(inn["runs"])
         var left: int = total_overs * 6 - balls
-        d["chase"] = "Need %d from %d balls   RRR %.2f" % [maxi(need, 0), left, float(need) / maxf(float(left) / 6.0, 0.17)]
+        d["chase"] = "Need %d runs from %d balls" % [maxi(need, 0), left]
     else:
         d["chase"] = ""
     mui.set_scoreboard(d)

@@ -10,17 +10,12 @@ signal field_pressed
 signal length_picked(z)
 
 const UI := preload("res://ui_kit.gd")
+const ScoreBarS := preload("res://score_bar.gd")
 
 var theme_ref: Theme
 var capture: Control
-var board: PanelContainer
+var sbar: Control
 var lbl_team: Label
-var lbl_score: Label
-var lbl_bats: Label
-var lbl_bowl: Label
-var lbl_over: Label
-var lbl_chase: Label
-var logo_rect: TextureRect
 var lbl_msg: Label
 var lbl_sub: Label
 var lbl_hint: Label
@@ -76,57 +71,26 @@ func _on_capture_input(ev: InputEvent) -> void:
 
 
 func _build_board() -> void:
-    board = PanelContainer.new()
-    board.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-    board.grow_vertical = Control.GROW_DIRECTION_BEGIN
-    board.offset_left = 12
-    board.offset_bottom = -10
-    board.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    var hb := HBoxContainer.new()
-    hb.add_theme_constant_override("separation", 12)
-    hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    board.add_child(hb)
-    logo_rect = TextureRect.new()
-    logo_rect.custom_minimum_size = Vector2(84, 84)
-    logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-    logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-    logo_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    hb.add_child(logo_rect)
-    var vb := VBoxContainer.new()
-    vb.add_theme_constant_override("separation", 0)
-    vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    hb.add_child(vb)
-    lbl_score = UI.label("", 34, Color(1, 0.9, 0.5))
-    vb.add_child(lbl_score)
-    lbl_over = UI.label("", 19, Color(0.8, 0.9, 1.0))
-    vb.add_child(lbl_over)
-    lbl_bats = UI.label("", 20)
-    vb.add_child(lbl_bats)
-    lbl_bowl = UI.label("", 20, Color(0.8, 1.0, 0.85))
-    vb.add_child(lbl_bowl)
-    lbl_chase = UI.label("", 19, Color(1.0, 0.8, 0.6))
-    vb.add_child(lbl_chase)
-    for c in [lbl_score, lbl_over, lbl_bats, lbl_bowl, lbl_chase]:
-        c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    add_child(board)
-    board.visible = false
+    sbar = ScoreBarS.new()
+    add_child(sbar)
+    sbar.build()
 
 
 func _build_messages() -> void:
     lbl_msg = UI.hud_label(self, 44)
     lbl_msg.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-    lbl_msg.offset_top = 60
-    lbl_msg.offset_bottom = 120
+    lbl_msg.offset_top = 150
+    lbl_msg.offset_bottom = 210
     lbl_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     lbl_sub = UI.hud_label(self, 26)
     lbl_sub.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-    lbl_sub.offset_top = 120
-    lbl_sub.offset_bottom = 160
+    lbl_sub.offset_top = 210
+    lbl_sub.offset_bottom = 250
     lbl_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     lbl_hint = UI.hud_label(self, 22)
     lbl_hint.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-    lbl_hint.offset_top = 10
-    lbl_hint.offset_bottom = 46
+    lbl_hint.offset_top = 100
+    lbl_hint.offset_bottom = 140
     lbl_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     lbl_speed = UI.hud_label(self, 28)
     lbl_speed.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -290,19 +254,12 @@ func get_round() -> bool:
 
 
 func set_scoreboard(d: Dictionary) -> void:
-    board.visible = true
+    sbar.set_data(d)
     btn_pause.visible = true
-    logo_rect.texture = d.get("logo")
-    lbl_score.text = String(d.get("score", ""))
-    lbl_over.text = String(d.get("over", ""))
-    lbl_bats.text = String(d.get("bats", ""))
-    lbl_bowl.text = String(d.get("bowl", ""))
-    lbl_chase.text = String(d.get("chase", ""))
-    lbl_chase.visible = lbl_chase.text != ""
 
 
 func hide_board() -> void:
-    board.visible = false
+    sbar.visible = false
     btn_pause.visible = false
 
 

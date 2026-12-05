@@ -1,41 +1,65 @@
 extends Control
-## Full-screen scorecard drawn like a real cricket scorecard (tables for batting and bowling).
+## Full-screen scorecard in the ICC T20 World Cup broadcast style:
+## blue header bars, green rows for batters not out, white rows for the rest, blue totals bar.
 
 signal closed
 
 const UI := preload("res://ui_kit.gd")
+const BLUE := Color(0.1, 0.5, 0.85)
+const GREEN := Color(0.05, 0.55, 0.3)
+const RED := Color(0.75, 0.1, 0.15)
+const NAVY := Color(0.07, 0.05, 0.22)
+const DARK := Color(0.1, 0.1, 0.18)
 
 var tabs_box: HBoxContainer
 var body: VBoxContainer
 var data: Array = []
+var result_text: String = ""
+var title_text: String = "FOX League T20"
 
 
-func build(innings: Array) -> void:
+func build(innings: Array, result: String = "") -> void:
     data = innings
+    result_text = result
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    var dim := ColorRect.new()
-    dim.color = Color(0, 0, 0, 0.6)
-    dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    add_child(dim)
-    var d: Dictionary = UI.make_panel(self, 0.0, true)
-    var panel: PanelContainer = d["panel"]
-    panel.visible = true
-    var box: VBoxContainer = d["box"]
-    box.add_child(UI.label("Scorecard", 34, UI.ACCENT))
-    tabs_box = UI.hbox(box)
+    var bg := ColorRect.new()
+    bg.color = Color(0.03, 0.03, 0.1, 0.96)
+    bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    add_child(bg)
+    var root := VBoxContainer.new()
+    root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    root.offset_left = 120
+    root.offset_right = -120
+    root.offset_top = 10
+    root.offset_bottom = -10
+    root.add_theme_constant_override("separation", 6)
+    add_child(root)
+    var ribbon := _panel(RED, 10)
+    var rl := UI.label(title_text, 26, Color(1, 1, 1))
+    rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    ribbon.add_child(rl)
+    root.add_child(ribbon)
+    if data.size() >= 2:
+        var vs := _panel(NAVY, 6)
+        var vl := UI.label("%s   VS   %s" % [String(data[0]["team"]).to_upper(), String(data[1]["team"]).to_upper()], 28, Color(1, 1, 1))
+        vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        vs.add_child(vl)
+        root.add_child(vs)
+    tabs_box = HBoxContainer.new()
+    tabs_box.add_theme_constant_override("separation", 10)
+    root.add_child(tabs_box)
     for i in data.size():
-        var b := UI.button(String(data[i]["title"]), _show_innings.bind(i), 360.0, 48.0)
-        tabs_box.add_child(b)
+        tabs_box.add_child(UI.button(String(data[i]["title"]), _show_innings.bind(i), 300.0, 46.0))
+    tabs_box.add_child(UI.button("Back", _on_back, 200.0, 46.0))
     var scroll := ScrollContainer.new()
     scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
     scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-    box.add_child(scroll)
+    root.add_child(scroll)
     body = VBoxContainer.new()
     body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    body.add_theme_constant_override("separation", 6)
+    body.add_theme_constant_override("separation", 2)
     scroll.add_child(body)
-    box.add_child(UI.button("Back", _on_back, 240.0, 54.0))
     if data.size() > 0:
         _show_innings(data.size() - 1)
 
@@ -44,44 +68,77 @@ func _on_back() -> void:
     closed.emit()
 
 
-func _cell(text: String, w: float, align_right: bool = false, color: Color = Color(1, 1, 1), size: int = 20) -> Label:
-    var l := UI.label(text, size, color)
-    l.custom_minimum_size = Vector2(w, 0)
-    if align_right:
-        l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+func _panel(col: Color, r: int = 0) -> PanelContainer:
+    var p := PanelContainer.new()
+    var s := StyleBoxFlat.new()
+    s.bg_color = col
+    s.set_corner_radius_all(r)
+    s.content_margin_left = 14
+    s.content_margin_right = 14
+    s.content_margin_top = 4
+    s.content_margin_bottom = 4
+    p.add_theme_stylebox_override("panel", s)
+    return p
+
+
+func _cell(text: String, w: float, right: bool, col: Color, size: int = 21) -> Label:
+    var l := UI.label(text, size, col)
+    if w > 0.0:
+        l.custom_minimum_size = Vector2(w, 0)
     else:
-        l.clip_text = true
+        l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    l.clip_text = true
+    if right:
+        l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     return l
 
 
-func _row(cells: Array) -> HBoxContainer:
+func _row(cells: Array, bg: Color) -> PanelContainer:
+    var p := _panel(bg)
     var h := HBoxContainer.new()
     h.add_theme_constant_override("separation", 6)
     for c in cells:
         h.add_child(c)
-    return h
+    p.add_child(h)
+    return p
 
 
 func _show_innings(i: int) -> void:
     for c in body.get_children():
         c.queue_free()
     var iv: Dictionary = data[i]
-    var head := UI.label("%s   %d/%d  (%s overs)" % [iv["team"], int(iv["runs"]), int(iv["wkts"]), iv["overs"]], 28, Color(1, 0.85, 0.4))
-    body.add_child(head)
-    var hdr := Color(0.6, 0.75, 1.0)
-    body.add_child(_row([_cell("BATTING", 250, false, hdr), _cell("", 380, false, hdr), _cell("R", 60, true, hdr), _cell("B", 60, true, hdr), _cell("4s", 56, true, hdr), _cell("6s", 56, true, hdr), _cell("SR", 80, true, hdr)]))
+    var white := Color(1, 1, 1)
+    var ink := Color(0.08, 0.08, 0.15)
+    body.add_child(_row([_cell("%s Innings" % iv["team"], 0, false, white, 24), _cell("Runs", 80, true, white, 19), _cell("Balls", 80, true, white, 19), _cell("4s", 60, true, white, 19), _cell("6s", 60, true, white, 19), _cell("SR", 90, true, white, 19)], BLUE))
     for b in iv["batters"]:
         var how: String = String(b["how"])
-        var out: bool = how != "not out" and how != "batting"
-        var hc := Color(0.75, 0.78, 0.85)
-        body.add_child(_row([_cell(String(b["name"]), 250, false, Color(1, 1, 1) if not out else Color(0.95, 0.95, 0.95)), _cell(how, 380, false, hc, 18), _cell(str(int(b["r"])), 60, true, Color(1, 0.9, 0.5)), _cell(str(int(b["b"])), 60, true), _cell(str(int(b["f"])), 56, true), _cell(str(int(b["s"])), 56, true), _cell(String(b["sr"]), 80, true)]))
+        var live: bool = how == "not out" or how == "batting"
+        var bg: Color = GREEN if live else Color(0.97, 0.97, 0.98)
+        var fg: Color = white if live else ink
+        var sub: Color = Color(0.85, 1, 0.9) if live else Color(0.4, 0.42, 0.5)
+        var nm := _cell(String(b["name"]), 330, false, fg, 23)
+        var hw := _cell(how, 0, false, sub, 18)
+        body.add_child(_row([nm, hw, _cell(str(int(b["r"])), 80, true, fg, 24), _cell(str(int(b["b"])), 80, true, fg), _cell(str(int(b["f"])), 60, true, fg), _cell(str(int(b["s"])), 60, true, fg), _cell(String(b["sr"]), 90, true, fg, 19)], bg))
     if String(iv["dnb"]) != "":
-        body.add_child(UI.wrap_label("Did not bat: " + String(iv["dnb"]), 18, 900.0))
-    body.add_child(UI.wrap_label("Extras: %d      Total: %d/%d (%s overs)" % [int(iv["extras"]), int(iv["runs"]), int(iv["wkts"]), iv["overs"]], 21, 900.0))
-    body.add_child(UI.label(" ", 10))
-    body.add_child(_row([_cell("BOWLING", 250, false, hdr), _cell("O", 70, true, hdr), _cell("M", 60, true, hdr), _cell("R", 70, true, hdr), _cell("W", 60, true, hdr), _cell("ECON", 90, true, hdr)]))
-    for w in iv["bowlers"]:
-        body.add_child(_row([_cell(String(w["name"]), 250), _cell(String(w["o"]), 70, true), _cell(str(int(w["m"])), 60, true), _cell(str(int(w["r"])), 70, true), _cell(str(int(w["w"])), 60, true, Color(1, 0.9, 0.5)), _cell(String(w["eco"]), 90, true)]))
+        var names: PackedStringArray = String(iv["dnb"]).split(", ")
+        for n in names:
+            body.add_child(_row([_cell(n, 0, false, ink, 22)], Color(0.97, 0.97, 0.98)))
+    body.add_child(_row([_cell("OVERS: %s" % iv["overs"], 0, false, white, 23), _cell("EXTRAS: %d" % int(iv["extras"]), 0, false, white, 23), _cell("TOTAL: %d-%d" % [int(iv["runs"]), int(iv["wkts"])], 0, true, white, 25)], BLUE))
     if String(iv["fow"]) != "":
-        body.add_child(UI.label(" ", 10))
-        body.add_child(UI.wrap_label("Fall of wickets: " + String(iv["fow"]), 18, 900.0))
+        var f := _panel(DARK)
+        var fl := UI.wrap_label("Fall of wickets: " + String(iv["fow"]), 18, 1000.0)
+        f.add_child(fl)
+        body.add_child(f)
+    var sp := Control.new()
+    sp.custom_minimum_size = Vector2(0, 8)
+    body.add_child(sp)
+    body.add_child(_row([_cell("Bowling", 0, false, white, 24), _cell("O", 80, true, white, 19), _cell("M", 60, true, white, 19), _cell("R", 80, true, white, 19), _cell("W", 60, true, white, 19), _cell("ECON", 90, true, white, 19)], BLUE))
+    for w in iv["bowlers"]:
+        var ink2 := ink
+        body.add_child(_row([_cell(String(w["name"]), 0, false, ink2, 22), _cell(String(w["o"]), 80, true, ink2), _cell(str(int(w["m"])), 60, true, ink2), _cell(str(int(w["r"])), 80, true, ink2), _cell(str(int(w["w"])), 60, true, RED, 24), _cell(String(w["eco"]), 90, true, ink2, 19)], Color(0.97, 0.97, 0.98)))
+    if result_text != "":
+        var r := _panel(NAVY, 6)
+        var rl := UI.label(result_text, 26, Color(1, 0.9, 0.5))
+        rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        r.add_child(rl)
+        body.add_child(r)
