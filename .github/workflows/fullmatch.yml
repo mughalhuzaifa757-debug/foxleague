@@ -9,7 +9,7 @@ permissions:
 jobs:
   fullmatch:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 120
     container:
       image: barichello/godot-ci:4.3
     steps:
@@ -24,8 +24,8 @@ jobs:
         run: |
           mkdir -p fullshots
           export SHOT_DIR=$PWD/fullshots
-          export TIME_SCALE=3
-          timeout 1700 xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --audio-driver Dummy --resolution 1600x720 --fixed-fps 20 -- autofull > fullshots/run.log 2>&1 || true
+          export TIME_SCALE=1
+          timeout 6000 xvfb-run -a -s "-screen 0 1000x450x24" godot --rendering-driver opengl3 --audio-driver Dummy --resolution 1000x450 --fixed-fps 20 -- autofull > fullshots/run.log 2>&1 || true
           tail -60 fullshots/run.log
       - name: Save results to a branch
         run: |

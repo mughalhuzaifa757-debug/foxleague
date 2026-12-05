@@ -53,7 +53,7 @@ func run_full() -> void:
     var asks: int = 0
     var swings: int = 0
     var bowled: int = 0
-    while Time.get_ticks_msec() - t0 < 1500000:
+    while Time.get_ticks_msec() - t0 < 6000000:
         await wait_real(0.25)
         game = main.game
         if game == null:
