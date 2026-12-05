@@ -296,5 +296,5 @@ class RoundBtn extends Base:
         var lit: bool = on or held
         draw_circle(c, r - 2.0, accent.darkened(0.2) if lit else Color(0.08, 0.1, 0.16, 0.65))
         draw_arc(c, r - 2.0, 0.0, TAU, 40, accent if lit else Color(1, 1, 1, 0.55), 4.0)
-        var fs: int = 22 if text.length() <= 4 else 18
+        var fs: int = 22 if text.length() <= 4 else (16 if text.length() <= 6 else 13)
         _text(text, Vector2(0, r + float(fs) * 0.35), fs, Color(1, 1, 1), size.x)
