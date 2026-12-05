@@ -101,8 +101,11 @@ func run_full() -> void:
                 game._on_bowl_pressed()
                 bowled += 1
         elif st == game.St.FLIGHT and game.bat_side == "user":
-            if randf() < 0.85:
-                await wait(0.12)
+            if randf() < 0.9:
+                var guard: int = 0
+                while game.st == game.St.FLIGHT and game._remaining_time() > game.IDEAL_LEAD + 0.03 and guard < 200:
+                    await wait_real(0.02)
+                    guard += 1
                 var ang: float = randf_range(-1.2, 1.2)
                 game._swipe_done(Vector2(sin(ang), -cos(ang) * randf_range(0.4, 1.0)) * 300.0)
                 swings += 1

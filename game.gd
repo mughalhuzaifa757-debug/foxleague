@@ -1179,12 +1179,12 @@ func _bot_bowl_plan() -> void:
         lz = 6.5 if r < 0.35 else (4.2 if r < 0.85 else 2.2)
     else:
         lz = 8.2 if r < 0.12 else (6.4 if r < 0.35 else (4.0 if r < 0.75 else 2.0))
-    var lx: float = [0.3, 0.3, 0.0, 0.0, -0.3, 0.9, 0.5].pick_random() * off_sign
+    var lx: float = [0.3, 0.3, 0.0, 0.0, -0.3, 0.6, 0.4].pick_random() * off_sign
     var speed: float = randf_range(float(info["pace_lo"]) + 1.0, float(info["pace_hi"]))
     var skill: float = _rating(cur_bowler, "bowl")
     var sx: float = lerpf(0.34, 0.07, skill) * (1.0 + maxf(speed - 30.0, 0.0) / 30.0)
     var sz: float = lerpf(0.9, 0.25, skill)
-    var tgt := Vector3(lx + randfn(0.0, sx), 0.03, clampf(lz + randfn(0.0, sz), -5.0, 9.6))
+    var tgt := Vector3(clampf(lx + randfn(0.0, sx * 0.7), -0.8, 0.8), 0.03, clampf(lz + randfn(0.0, sz), -5.0, 9.6))
     var sw: int = [-1, 0, 1].pick_random()
     var rnd: bool = randf() < 0.12
     plan = {"speed": speed, "target": tgt, "swing": sw, "spin": randf_range(0.45, 1.0), "round": rnd,
