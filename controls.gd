@@ -27,12 +27,11 @@ class Base extends Control:
             draw_line(o, o + corner[2] * l, col, 3.0)
 
 
-## Drag the ball: left/right = which way it moves, distance = how much.
-class SpinPad extends Base:
+## Joystick-style pad: drag the ball to move the landing spot over the pitch.
+class LandPad extends Base:
     signal changed
-    var val: Vector2 = Vector2.ZERO    # x right, y up, each -1..1
+    var val: Vector2 = Vector2(0, 0.2)    # x right, y up (further down the pitch), -1..1
     var dragging: bool = false
-    var caption: String = "SWING"
 
     func _init() -> void:
         custom_minimum_size = Vector2(200, 200)
@@ -49,31 +48,80 @@ class SpinPad extends Base:
             accept_event()
 
     func _set_from(p: Vector2) -> void:
-        var v: Vector2 = (p - size * 0.5) / (size.x * 0.34)
-        if v.length() > 1.0:
-            v = v.normalized()
-        val = Vector2(v.x, -v.y)
+        var v: Vector2 = (p - size * 0.5) / (size.x * 0.4)
+        val = Vector2(clampf(v.x, -1.0, 1.0), clampf(-v.y, -1.0, 1.0))
         queue_redraw()
         changed.emit()
 
     func set_val(v: Vector2) -> void:
-        val = v
+        val = Vector2(clampf(v.x, -1.0, 1.0), clampf(v.y, -1.0, 1.0))
         queue_redraw()
 
     func _draw() -> void:
         var c: Vector2 = size * 0.5
-        var R: float = size.x * 0.34
-        draw_circle(c, size.x * 0.46, Color(0.05, 0.08, 0.14, 0.45))
-        draw_arc(c, R + 16.0, 0.0, TAU, 40, Color(1, 1, 1, 0.25), 2.0)
-        _brackets(Rect2(Vector2(4, 4), size - Vector2(8, 8)), Color(1, 1, 1, 0.8))
+        var R: float = size.x * 0.4
+        _brackets(Rect2(Vector2(4, 4), size - Vector2(8, 8)), Color(1, 1, 1, 0.85))
         var b: Vector2 = c + Vector2(val.x, -val.y) * R
-        draw_line(c, b, Color(1, 1, 1, 0.35), 3.0)
         for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
-            var tip: Vector2 = b + d * 34.0
+            var tip: Vector2 = b + d * 36.0
             var perp := Vector2(-d.y, d.x)
-            draw_colored_polygon(PackedVector2Array([tip + d * 8.0, tip - d * 4.0 + perp * 7.0, tip - d * 4.0 - perp * 7.0]), Color(0.25, 0.6, 1.0))
-        _ball(b, 22.0)
-        _text(caption, Vector2(0, size.y - 6.0), 17, Color(1, 1, 1, 0.8), size.x)
+            draw_colored_polygon(PackedVector2Array([tip + d * 9.0, tip - d * 4.0 + perp * 8.0, tip - d * 4.0 - perp * 8.0]), Color(0.25, 0.6, 1.0))
+        _ball(b, 24.0)
+        _text("LANDING SPOT", Vector2(0, size.y - 2.0), 15, Color(1, 1, 1, 0.8), size.x)
+
+
+## The ball on a spring. Drag the ball: straight up = a straight ball. Pull it to a side and the
+## arrows bend that way, and the ball will move that way after it lands. The further, the more.
+class SpringBall extends Base:
+    signal changed
+    var val: Vector2 = Vector2(0, 0.8)    # x: side, -1..1.  y: stretch, 0.25..1
+    var dragging: bool = false
+    var caption: String = "SWING"
+
+    func _init() -> void:
+        custom_minimum_size = Vector2(230, 250)
+        mouse_filter = Control.MOUSE_FILTER_STOP
+
+    func _pivot() -> Vector2:
+        return Vector2(size.x * 0.5, size.y - 34.0)
+
+    func _gui_input(ev: InputEvent) -> void:
+        if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+            dragging = (ev as InputEventMouseButton).pressed
+            if dragging:
+                _set_from((ev as InputEventMouseButton).position)
+            accept_event()
+        elif ev is InputEventMouseMotion and dragging:
+            _set_from((ev as InputEventMouseMotion).position)
+            accept_event()
+
+    func _set_from(p: Vector2) -> void:
+        var d: Vector2 = p - _pivot()
+        val = Vector2(clampf(d.x / (size.x * 0.4), -1.0, 1.0), clampf(-d.y / (size.y - 90.0), 0.25, 1.0))
+        queue_redraw()
+        changed.emit()
+
+    func set_val(v: Vector2) -> void:
+        val = Vector2(clampf(v.x, -1.0, 1.0), clampf(v.y, 0.25, 1.0))
+        queue_redraw()
+
+    func _draw() -> void:
+        var p0: Vector2 = _pivot()
+        var b: Vector2 = p0 + Vector2(val.x * size.x * 0.4, -val.y * (size.y - 90.0))
+        var ctrl := Vector2(p0.x, lerpf(p0.y, b.y, 0.65))
+        draw_circle(p0, 9.0, Color(1, 1, 1, 0.6))
+        var n: int = 6
+        for i in n:
+            var t: float = (float(i) + 0.6) / float(n)
+            var q: Vector2 = p0.lerp(ctrl, t).lerp(ctrl.lerp(b, t), t)
+            var t2: float = t + 0.04
+            var q2: Vector2 = p0.lerp(ctrl, t2).lerp(ctrl.lerp(b, t2), t2)
+            var d: Vector2 = (q2 - q).normalized()
+            var perp := Vector2(-d.y, d.x)
+            var sz: float = lerpf(8.0, 14.0, t)
+            draw_colored_polygon(PackedVector2Array([q + d * sz, q - d * sz * 0.2 + perp * sz, q - d * sz * 0.2 - perp * sz]), Color(0.25, 0.6, 1.0, lerpf(0.6, 1.0, t)))
+        _ball(b, 26.0)
+        _text(caption, Vector2(0, size.y - 2.0), 15, Color(1, 1, 1, 0.8), size.x)
 
 
 ## A bar with a marker that runs to and fro. Tap to stop it and bowl. The red end is a no-ball.
@@ -86,7 +134,7 @@ class SpeedBar extends Base:
     const NB_START := 0.93
 
     func _init() -> void:
-        custom_minimum_size = Vector2(340, 170)
+        custom_minimum_size = Vector2(320, 78)
         mouse_filter = Control.MOUSE_FILTER_STOP
         set_process(false)
 
@@ -127,7 +175,7 @@ class SpeedBar extends Base:
 
     func _draw() -> void:
         var bw: float = size.x - 20.0
-        var bar := Rect2(Vector2(10, 18), Vector2(bw, 26))
+        var bar := Rect2(Vector2(10, 6), Vector2(bw, 30))
         var n: int = 24
         for i in n:
             var t0: float = float(i) / float(n)
@@ -140,11 +188,7 @@ class SpeedBar extends Base:
         draw_rect(bar, Color(1, 1, 1, 0.9), false, 2.0)
         var px: float = bar.position.x + bw * v
         draw_colored_polygon(PackedVector2Array([Vector2(px, bar.position.y + bar.size.y + 2.0), Vector2(px - 11.0, bar.position.y + bar.size.y + 20.0), Vector2(px + 11.0, bar.position.y + bar.size.y + 20.0)]), Color(1, 1, 1))
-        var c := Vector2(size.x * 0.5, 112.0)
-        draw_circle(c, 46.0, Color(0.05, 0.08, 0.14, 0.55))
-        draw_arc(c, 46.0, 0.0, TAU, 40, Color(1, 1, 1, 0.8), 3.0)
-        _ball(c, 24.0)
-        _text("TAP TO BOWL", Vector2(0, 168.0), 17, Color(1, 1, 1, 0.85), size.x)
+        _text("TAP TO BOWL  (red = no ball)", Vector2(0, size.y - 4.0), 15, Color(1, 1, 1, 0.85), size.x)
 
 
 ## Batting direction pad: drag to aim, the direction stays until changed.

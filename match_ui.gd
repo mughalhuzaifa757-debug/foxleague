@@ -11,6 +11,7 @@ signal length_picked(z)
 signal hit_pressed
 signal leave_pressed
 signal advance_changed(on)
+signal land_moved(v)
 signal stance_changed
 
 const UI := preload("res://ui_kit.gd")
@@ -26,9 +27,11 @@ var lbl_sub: Label
 var lbl_hint: Label
 var lbl_speed: Label
 var btn_pause: Button
-var bowl_panel: PanelContainer
+var bowl_panel: Control
 var lbl_bowler: Label
-var chk_round: CheckButton
+var chk_round = null
+var btn_field = null
+var land_pad = null
 var spin_pad = null
 var speed_bar = null
 var dir_pad = null
@@ -116,29 +119,9 @@ func _build_messages() -> void:
 
 
 func _build_bowl_panel() -> void:
+    # no panel any more: this only remembers whether the bowling controls are showing
     bowl_panel = PanelContainer.new()
-    bowl_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-    bowl_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-    bowl_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-    bowl_panel.offset_bottom = -104
-    var vb := VBoxContainer.new()
-    vb.add_theme_constant_override("separation", 4)
-    bowl_panel.add_child(vb)
-    lbl_bowler = UI.label("", 20, Color(0.9, 0.95, 1.0))
-    lbl_bowler.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    vb.add_child(lbl_bowler)
-    var lr := HBoxContainer.new()
-    lr.add_theme_constant_override("separation", 8)
-    var lens: Array = [["Yorker", 8.0], ["Full", 6.3], ["Good", 4.6], ["Short", 2.2]]
-    for ln in lens:
-        lr.add_child(UI.button(String(ln[0]), _on_length.bind(float(ln[1])), 100.0, 46.0))
-    lr.add_child(UI.button("Field", _on_field, 100.0, 46.0))
-    chk_round = CheckButton.new()
-    chk_round.text = "Round the wicket"
-    chk_round.toggled.connect(_on_round_toggled)
-    lr.add_child(chk_round)
-    vb.add_child(lr)
-    add_child(bowl_panel)
+    lbl_bowler = Label.new()
     bowl_panel.visible = false
 
 
@@ -162,12 +145,21 @@ func _place(c: Control, left: bool, x: float, y: float) -> void:
 
 
 func _build_controls() -> void:
-    spin_pad = Ctl.SpinPad.new()
+    land_pad = Ctl.LandPad.new()
+    land_pad.changed.connect(func(): land_moved.emit(land_pad.val))
+    _place(land_pad, true, 40.0, 300.0)
+    spin_pad = Ctl.SpringBall.new()
     spin_pad.changed.connect(_on_ctrl_changed)
-    _place(spin_pad, true, 40.0, 250.0)
+    _place(spin_pad, false, 50.0, 330.0)
     speed_bar = Ctl.SpeedBar.new()
     speed_bar.stopped.connect(_on_speed_stopped)
-    _place(speed_bar, false, 30.0, 270.0)
+    _place(speed_bar, false, 40.0, 240.0)
+    btn_field = Ctl.RoundBtn.new("FIELD", false, 34.0, Color(0.3, 0.7, 1.0))
+    btn_field.pressed.connect(_on_field)
+    _place(btn_field, true, 180.0, 14.0)
+    chk_round = Ctl.RoundBtn.new("ROUND", true, 34.0, Color(1.0, 0.7, 0.1))
+    chk_round.toggled.connect(func(_o: bool): controls_changed.emit())
+    _place(chk_round, true, 262.0, 14.0)
     btn_loft = Ctl.RoundBtn.new("LOFT", true, 46.0, Color(1.0, 0.7, 0.1))
     _place(btn_loft, true, 40.0, 240.0)
     btn_adv = Ctl.RoundBtn.new("ADVANCE", true, 46.0, Color(0.3, 0.7, 1.0))
@@ -217,7 +209,7 @@ func configure_bowl(spin: bool, lo: float, hi: float, info: String, nat: float =
     off_mul = off
     lbl_bowler.text = info
     spin_pad.caption = "SPIN" if spin else "SWING"
-    spin_pad.set_val(Vector2(nat * 0.7, 0.0) if spin else Vector2.ZERO)
+    spin_pad.set_val(Vector2(nat * 0.6, 0.8) if spin else Vector2(0.0, 0.8))
 
 
 func get_pace_ms() -> float:
@@ -234,7 +226,7 @@ func is_no_ball() -> bool:
 
 func get_spin() -> float:
     var v: Vector2 = spin_pad.val
-    return clampf(v.length(), 0.2, 1.0)
+    return clampf(absf(v.x) * (0.6 + 0.4 * v.y) * 1.15, 0.2, 1.0)
 
 
 ## Fast bowlers: -1 outswing, 0 straight, +1 inswing. Spinners: 0 stock, 1 variation.
@@ -248,7 +240,7 @@ func get_swing() -> int:
 
 
 func get_round() -> bool:
-    return chk_round.button_pressed
+    return bool(chk_round.on)
 
 
 func set_scoreboard(d: Dictionary) -> void:
@@ -279,6 +271,9 @@ func set_speed(t: String) -> void:
 func show_bowl_panel(v: bool) -> void:
     bowl_panel.visible = v
     spin_pad.visible = v
+    land_pad.visible = v
+    btn_field.visible = v
+    chk_round.visible = v
     speed_bar.visible = v
     if v:
         speed_bar.start()
@@ -287,13 +282,13 @@ func show_bowl_panel(v: bool) -> void:
 
 
 ## pro: swipe mode is on, so only LEAVE and the timing bar are shown.
-func show_bat_controls(v: bool, pro: bool, timing: bool = true) -> void:
-    btn_leave.visible = v
+func show_bat_controls(v: bool, pro: bool, timing: bool = true, adv: bool = true) -> void:
+    btn_leave.visible = v and adv
     timing_bar.visible = v and timing
     var simple: bool = v and not pro
     btn_loft.visible = simple
-    btn_adv.visible = simple
-    stance_pad.visible = simple
+    btn_adv.visible = simple and adv
+    stance_pad.visible = simple and adv
     btn_hit.visible = simple
     dir_pad.visible = simple
     if not v:

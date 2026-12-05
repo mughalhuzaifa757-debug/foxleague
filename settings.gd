@@ -19,6 +19,7 @@ var bowl_cam: int = 0
 var show_landing: bool = true
 var pro_controls: bool = false
 var timing_bar: bool = true
+var adv_buttons: bool = true
 var pitch_i: int = 0
 var weather_i: int = 0
 var overs_i: int = 1
@@ -93,6 +94,7 @@ func _load() -> void:
     show_landing = bool(cf.get_value("camera", "show_landing", true))
     pro_controls = bool(cf.get_value("controls", "pro", false))
     timing_bar = bool(cf.get_value("controls", "timing_bar", true))
+    adv_buttons = bool(cf.get_value("controls", "adv_buttons", true))
     pitch_i = int(cf.get_value("match", "pitch_i", 0))
     weather_i = int(cf.get_value("match", "weather_i", 0))
     overs_i = int(cf.get_value("match", "overs_i", 1))
@@ -118,6 +120,7 @@ func save() -> void:
     cf.set_value("camera", "show_landing", show_landing)
     cf.set_value("controls", "pro", pro_controls)
     cf.set_value("controls", "timing_bar", timing_bar)
+    cf.set_value("controls", "adv_buttons", adv_buttons)
     cf.set_value("match", "pitch_i", pitch_i)
     cf.set_value("match", "weather_i", weather_i)
     cf.set_value("match", "overs_i", overs_i)

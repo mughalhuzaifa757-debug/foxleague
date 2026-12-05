@@ -147,6 +147,7 @@ func start(config: Dictionary) -> void:
     mui.pointer.connect(_on_pointer)
     mui.bowl_pressed.connect(_on_bowl_pressed)
     mui.hit_pressed.connect(_on_hit_pressed)
+    mui.land_moved.connect(_on_land_moved)
     mui.leave_pressed.connect(_on_leave_pressed)
     mui.advance_changed.connect(_on_advance_changed)
     mui.stance_changed.connect(_apply_stance)
@@ -904,6 +905,7 @@ func _next_ball_ready() -> void:
         var nat: float = (-1.0 if bool(info.get("away", false)) else 1.0) * off_sign
         mui.configure_bowl(bool(info["spin"]), float(info["pace_lo"]), float(info["pace_hi"]), txt, nat, off_sign)
         mui.show_bowl_panel(true)
+        _sync_land_pad()
         marker.visible = true
         marker_pos.x = clampf(marker_pos.x, -1.3, 1.3)
         _update_preview()
@@ -917,7 +919,7 @@ func _next_ball_ready() -> void:
             mui.set_hint("Swipe in the direction you want to hit. Swipe when the ball is about to reach you.")
         else:
             mui.set_hint("Point the bat pad where you want to hit, then tap HIT when the pointer is in the green. LOFT lifts the ball, ADVANCE steps out.")
-        mui.show_bat_controls(true, Settings.pro_controls, Settings.timing_bar)
+        mui.show_bat_controls(true, Settings.pro_controls, Settings.timing_bar, Settings.adv_buttons)
         mui.reset_toggles()
         advance_on = false
         shot_mod = 1.0
@@ -958,6 +960,25 @@ func _move_marker_to(pos: Vector2) -> void:
         return
     var gv: Vector3 = g
     marker_pos = Vector3(clampf(gv.x, -1.45, 1.45), 0.03, clampf(gv.z, -5.0, 9.2))
+    _sync_land_pad()
+    _update_preview()
+
+
+func _cam_side() -> float:
+    return 1.0 if cam.global_transform.basis.x.x >= 0.0 else -1.0
+
+
+func _sync_land_pad() -> void:
+    var vx: float = clampf(marker_pos.x / 1.45, -1.0, 1.0) * _cam_side()
+    var vy: float = clampf((marker_pos.z + 5.0) / 14.2 * 2.0 - 1.0, -1.0, 1.0)
+    mui.land_pad.set_val(Vector2(vx, vy))
+
+
+func _on_land_moved(v: Vector2) -> void:
+    if st != St.WAIT or bowl_side != "user":
+        return
+    marker_pos.x = clampf(v.x * 1.45 * _cam_side(), -1.45, 1.45)
+    marker_pos.z = clampf(lerpf(-5.0, 9.2, (v.y + 1.0) * 0.5), -5.0, 9.2)
     _update_preview()
 
 

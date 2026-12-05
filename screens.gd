@@ -40,6 +40,7 @@ var opt_bowlcam: OptionButton
 var chk_landing: CheckButton
 var chk_pro: CheckButton
 var chk_timing: CheckButton
+var chk_adv: CheckButton
 var settings_return: String = "menu"
 var moon_row: Control
 
@@ -712,6 +713,10 @@ func _build_settings() -> void:
     chk_timing.text = "Show the batting timing bar"
     chk_timing.toggled.connect(_on_timing_toggled)
     inner.add_child(chk_timing)
+    chk_adv = CheckButton.new()
+    chk_adv.text = "Advanced batting buttons (ADVANCE, STANCE, LEAVE)"
+    chk_adv.toggled.connect(_on_adv_toggled)
+    inner.add_child(chk_adv)
     chk_pro = CheckButton.new()
     chk_pro.text = "Pro batting controls (swipe to hit, no LOFT/ADVANCE/HIT buttons)"
     chk_pro.toggled.connect(_on_pro_toggled)
@@ -769,6 +774,7 @@ func _refresh_settings() -> void:
     chk_landing.set_pressed_no_signal(Settings.show_landing)
     chk_timing.set_pressed_no_signal(Settings.timing_bar)
     chk_pro.set_pressed_no_signal(Settings.pro_controls)
+    chk_adv.set_pressed_no_signal(Settings.adv_buttons)
     if Settings.max_preset < 2:
         lbl_lock.text = "Higher graphics options are locked because this phone cannot run them smoothly."
     else:
@@ -843,6 +849,11 @@ func _on_musicvol(v: float) -> void:
 
 func _on_timing_toggled(on: bool) -> void:
     Settings.timing_bar = on
+    Settings.save()
+
+
+func _on_adv_toggled(on: bool) -> void:
+    Settings.adv_buttons = on
     Settings.save()
 
 
