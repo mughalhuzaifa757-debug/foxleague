@@ -120,6 +120,8 @@ var land_ring: MeshInstance3D = null
 var radar_t: float = 0.0
 var show_landing: bool = true
 var left_alone: bool = false
+var advance_on: bool = false
+var shot_mod: float = 1.0
 var x_at_bat: float = 0.0
 var break_text: String = ""
 var done_head: String = ""
@@ -144,6 +146,10 @@ func start(config: Dictionary) -> void:
     layer.add_child(mui)
     mui.pointer.connect(_on_pointer)
     mui.bowl_pressed.connect(_on_bowl_pressed)
+    mui.hit_pressed.connect(_on_hit_pressed)
+    mui.leave_pressed.connect(_on_leave_pressed)
+    mui.advance_changed.connect(_on_advance_changed)
+    mui.stance_changed.connect(_apply_stance)
     mui.pause_pressed.connect(_on_pause)
     mui.answered.connect(_on_answered)
     mui.controls_changed.connect(_update_preview)
@@ -563,7 +569,10 @@ func _put_batter() -> void:
     off_sign = -1.0 if left else 1.0
     batter_a = _actor_of(bat_side, order[int(inn["striker"])])
     batter_a.rate = 0.0
-    _place(batter_a, Vector3(-0.5 * off_sign, 0.0, 9.35), Vector3(off_sign, 0.0, 0.0), left)
+    var bpos := Vector3(-0.5 * off_sign, 0.0, 9.35)
+    if bat_side == "user" and mui != null:
+        bpos = _stance_pos()
+    _place(batter_a, bpos, Vector3(off_sign, 0.0, 0.0), left)
     _hands(batter_a, "hand_bat_grip_top", "hand_bat_grip_bottom")
     _clip(batter_a, ["bat_stance_idle", "general_idle"], true)
 
@@ -888,10 +897,12 @@ func _next_ball_ready() -> void:
     mui.set_speed("")
     var is_user_bowling: bool = bowl_side == "user"
     if is_user_bowling:
+        mui.show_bat_controls(false, false)
         var info: Dictionary = _bowl_info()
         var bs: Dictionary = inn["bstats"][cur_bowler["name"]]
         var txt: String = "%s - %s  %s-%d-%d" % [cur_bowler["name"], info["label"], _overs_text(int(bs["b"])), int(bs["r"]), int(bs["w"])]
-        mui.configure_bowl(bool(info["spin"]), float(info["pace_lo"]), float(info["pace_hi"]), txt)
+        var nat: float = (-1.0 if bool(info.get("away", false)) else 1.0) * off_sign
+        mui.configure_bowl(bool(info["spin"]), float(info["pace_lo"]), float(info["pace_hi"]), txt, nat, off_sign)
         mui.show_bowl_panel(true)
         marker.visible = true
         marker_pos.x = clampf(marker_pos.x, -1.3, 1.3)
@@ -902,7 +913,15 @@ func _next_ball_ready() -> void:
         mui.show_bowl_panel(false)
         marker.visible = false
         preview_mesh.clear_surfaces()
-        mui.set_hint("Swipe in the direction you want to hit. Swipe when the ball is about to reach you.")
+        if Settings.pro_controls:
+            mui.set_hint("Swipe in the direction you want to hit. Swipe when the ball is about to reach you.")
+        else:
+            mui.set_hint("Point the bat pad where you want to hit, then tap HIT when the pointer is in the green. LOFT lifts the ball, ADVANCE steps out.")
+        mui.show_bat_controls(true, Settings.pro_controls, Settings.timing_bar)
+        mui.reset_toggles()
+        advance_on = false
+        shot_mod = 1.0
+        _apply_stance()
         _prepare_bowler_actor()
         result_timer = 1.4
         next_ball_pending = true
@@ -915,7 +934,7 @@ func _on_pointer(kind: String, pos: Vector2) -> void:
         if kind == "press" or kind == "drag":
             _move_marker_to(pos)
         return
-    if bat_side == "user" and (st == St.FLIGHT):
+    if bat_side == "user" and (st == St.FLIGHT) and Settings.pro_controls:
         if kind == "press":
             press_pos = pos
         elif kind == "release":
@@ -1131,7 +1150,7 @@ func _update_preview() -> void:
         _prepare_bowler_actor()
     marker.position = marker_pos
     marker_label.text = _length_name(marker_pos.z)
-    var sp: float = mui.get_pace_ms()
+    var sp: float = mui.get_pace_preview_ms()
     var d: Dictionary = _make_ball(cur_bowler, sp, marker_pos, mui.get_swing(), mui.get_spin(), mui.get_swing() == 1 and bool(info["spin"]), rnd, true)
     var bb = d["ball"]
     preview_mesh.clear_surfaces()
@@ -1163,7 +1182,7 @@ func _on_bowl_pressed() -> void:
     tgt.z = clampf(tgt.z, -5.0, 9.6)
     var rnd: bool = mui.get_round()
     plan = {"speed": speed, "target": tgt, "swing": mui.get_swing(), "spin": mui.get_spin(), "round": rnd,
-        "variation": spin and mui.get_swing() == 1}
+        "variation": spin and mui.get_swing() == 1, "force_nb": mui.is_no_ball()}
     mui.show_bowl_panel(false)
     marker.visible = false
     preview_mesh.clear_surfaces()
@@ -1206,7 +1225,7 @@ func _start_delivery() -> void:
     ball = d["ball"]
     var skill: float = _rating(cur_bowler, "bowl")
     no_ball = false
-    if randf() < 0.012 + (1.0 - skill) * 0.02 and not free_hit_blocked():
+    if (randf() < 0.012 + (1.0 - skill) * 0.02 or bool(plan.get("force_nb", false))) and not free_hit_blocked():
         no_ball = true
     bowler_a.position = run_start
     bowler_a.scale = Vector3(-1.0 if _bowl_mirror() else 1.0, 1.0, 1.0)
@@ -1258,6 +1277,64 @@ func _release_ball() -> void:
 
 # ================================================================== batting
 
+func _stance_pos() -> Vector3:
+    var sv: Vector2 = mui.get_stance()
+    var fwd: float = 0.9 if advance_on else 0.0
+    return Vector3(-0.5 * off_sign + sv.x * 0.45, 0.0, 9.35 - fwd - maxf(sv.y, 0.0) * 0.25)
+
+
+func _apply_stance() -> void:
+    if bat_side != "user" or batter_a == null or st == St.PLAY or st == St.RESULT:
+        return
+    var p: Vector3 = _stance_pos()
+    batter_a.position.x = p.x
+    batter_a.position.z = p.z
+
+
+func _on_advance_changed(on: bool) -> void:
+    advance_on = on
+    if st == St.WAIT or st == St.RUNUP or st == St.FLIGHT:
+        _apply_stance()
+
+
+func _on_leave_pressed() -> void:
+    if bat_side != "user" or st != St.FLIGHT or swung:
+        return
+    swung = true
+    left_alone = true
+    _clip(batter_a, ["bat_leave_alone"], false)
+
+
+func _on_hit_pressed() -> void:
+    if bat_side != "user" or st != St.FLIGHT or swung:
+        return
+    var v: Vector2 = mui.get_dir()
+    var mag: float = clampf(v.length(), 0.0, 1.0)
+    var loft: bool = mui.get_loft()
+    var power: float = 0.3
+    var aimed: bool = mag >= 0.25
+    var rel: float = 0.0
+    if aimed:
+        var cb: Basis = cam.global_transform.basis
+        var right := Vector3(cb.x.x, 0.0, cb.x.z).normalized()
+        var fwd := Vector3(-cb.z.x, 0.0, -cb.z.z).normalized()
+        var dirw: Vector3 = (right * v.x + fwd * v.y).normalized()
+        rel = rad_to_deg(atan2(dirw.x, -dirw.z)) * off_sign
+        # ground shots never go above 0.7 power so they stay on the floor; LOFT always lifts the ball
+        power = lerpf(0.82, 1.0, mag) if loft else lerpf(0.4, 0.7, mag)
+    # length based timing help: stepping out helps on full balls, hurts on short ones
+    shot_mod = 1.0
+    var pz: float = pitch_z
+    if advance_on:
+        shot_mod *= 1.15 if pz > 4.4 else (0.8 if pz < 3.2 else 1.0)
+    var sv: Vector2 = mui.get_stance()
+    if sv.y > 0.3:
+        shot_mod *= 1.1 if pz > 5.5 else (0.92 if pz < 3.5 else 1.0)
+    elif sv.y < -0.3:
+        shot_mod *= 1.1 if pz < 3.5 else (0.92 if pz > 5.5 else 1.0)
+    _commit_shot(rel, power, 0.0, aimed)
+
+
 func _swipe_done(v: Vector2) -> void:
     if bat_side != "user" or st != St.FLIGHT or swung:
         return
@@ -1295,7 +1372,7 @@ func _commit_shot(rel: float, power: float, _unused: float, aimed: bool, forced_
     var e: float = A - IDEAL_LEAD
     if forced_e < 90.0:
         e = forced_e
-    var ae: float = absf(e)
+    var ae: float = absf(e) / maxf(shot_mod, 0.5)
     var length_z: float = pitch_z
     var lofted: bool = power > 0.72 and aimed
     var clip: String = _pick_shot(rel, power, lofted, length_z, bool(delivery_info["spin"]), aimed)
@@ -1421,7 +1498,7 @@ func _apply_shot_at_contact() -> void:
     shot_pending = false
     var q: float = float(shot["q"])
     var c: Vector3 = ball.p
-    var rel_off: float = c.x * off_sign
+    var rel_off: float = (c.x - (batter_a.position.x + 0.5 * off_sign)) * off_sign
     if rel_off > SHOT_REACH_OFF or rel_off < -SHOT_REACH_LEG or c.y > 1.9:
         q = 0.0
     if q <= 0.0:
@@ -1627,6 +1704,8 @@ func _flight_step(delta: float) -> void:
     if bowler_a.finished and bowler_a.clip_name != "bowl_idle_mark":
         pass
     _sub_step_ball(delta)
+    if bat_side == "user" and not swung:
+        mui.set_timing(0.5 + clampf((_remaining_time() - IDEAL_LEAD) / 0.5, -1.0, 1.0) * 0.5)
     if ball.p.z > -2.0:
         keeper_a.position.x = move_toward(keeper_a.position.x, clampf(ball.p.x, -3.2, 3.2), 6.5 * delta)
     if bot_fire_in >= 0.0:
@@ -1681,6 +1760,11 @@ func _keeper_takes() -> void:
     else:
         _clip(keeper_a, [info[0] if ball.p.y > 0.6 else info[1]], false)
     var wide: bool = absf(x_at_bat) > 0.95 and (not swung or left_alone)
+    if advance_on and bat_side == "user" and not wide and not no_ball and absf(x_at_bat) < 0.8:
+        var stump_p: float = 0.55 if bool(delivery_info.get("spin", false)) else 0.22
+        if randf() < stump_p:
+            _wicket("stumped", _keeper_name())
+            return
     if wide and not free_hit_blocked():
         _finish_ball({"runs": 0, "wide": true, "text": "WIDE", "legal": false})
     elif no_ball:
@@ -1822,6 +1906,14 @@ func _boundary(r: int) -> void:
 
 # ================================================================== scoring
 
+func _keeper_name() -> String:
+    var order: Array = teams[bowl_side]["order"]
+    for p in order:
+        if String(p["role"]) == "wk":
+            return String(p["name"])
+    return String(order[0]["name"])
+
+
 func _wicket(kind: String, by: String = "") -> void:
     st = St.RESULT
     var out_text: String = ""
@@ -1838,6 +1930,9 @@ func _wicket(kind: String, by: String = "") -> void:
         Sfx.play("ball_hits_pad")
         Sfx.play("appeal_shout", -3.0)
         _clip(ump_a, ["umpire_signal_out_finger"], false)
+    elif kind == "stumped":
+        out_text = "st %s b %s" % [by, bn]
+        Sfx.play("ball_hits_stumps_bails")
     else:
         out_text = "c %s b %s" % [by, bn]
     if kind != "lbw":

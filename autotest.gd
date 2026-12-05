@@ -107,7 +107,9 @@ func run_full() -> void:
                     await wait_real(0.02)
                     guard += 1
                 var ang: float = randf_range(-1.2, 1.2)
-                game._swipe_done(Vector2(sin(ang), -cos(ang) * randf_range(0.4, 1.0)) * 300.0)
+                game.mui.dir_pad.val = Vector2(sin(ang), cos(ang)) * randf_range(0.45, 1.0)
+                game.mui.btn_loft.set_on(randf() < 0.25)
+                game._on_hit_pressed()
                 swings += 1
     print("[FULL] finished bowled=%d swings=%d total_s=%d" % [bowled, swings, (Time.get_ticks_msec() - t0) / 1000])
     get_tree().quit()
@@ -190,7 +192,9 @@ func run() -> void:
         elif st == game.St.FLIGHT and game.bat_side == "user":
             if shots_in_match < 40:
                 await wait(0.15)
-                game._swipe_done(Vector2(40.0, -260.0))
+                game.mui.dir_pad.val = Vector2(0.2, 0.8)
+                game.mui.btn_loft.set_on(shots_in_match % 3 == 0)
+                game._on_hit_pressed()
                 shots_in_match += 1
                 await wait(0.4)
                 await shot("batting_shot")

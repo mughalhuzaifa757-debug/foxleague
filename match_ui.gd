@@ -8,9 +8,14 @@ signal answered(tag, idx)
 signal controls_changed
 signal field_pressed
 signal length_picked(z)
+signal hit_pressed
+signal leave_pressed
+signal advance_changed(on)
+signal stance_changed
 
 const UI := preload("res://ui_kit.gd")
 const ScoreBarS := preload("res://score_bar.gd")
+const Ctl := preload("res://controls.gd")
 
 var theme_ref: Theme
 var capture: Control
@@ -23,15 +28,18 @@ var lbl_speed: Label
 var btn_pause: Button
 var bowl_panel: PanelContainer
 var lbl_bowler: Label
-var sld_pace: HSlider
-var lbl_pace: Label
-var sld_spin: HSlider
-var spin_row: Control
-var swing_group := ButtonGroup.new()
-var swing_btns: Array = []
-var swing_row: Control
 var chk_round: CheckButton
-var btn_bowl: Button
+var spin_pad = null
+var speed_bar = null
+var dir_pad = null
+var stance_pad = null
+var timing_bar = null
+var btn_loft = null
+var btn_adv = null
+var btn_hit = null
+var btn_leave = null
+var nat_sign: float = 1.0
+var off_mul: float = 1.0
 var ask_panel: PanelContainer
 var ask_title: Label
 var ask_body: Label
@@ -55,6 +63,7 @@ func _ready() -> void:
     _build_board()
     _build_messages()
     _build_bowl_panel()
+    _build_controls()
     _build_ask()
 
 
@@ -108,75 +117,79 @@ func _build_messages() -> void:
 
 func _build_bowl_panel() -> void:
     bowl_panel = PanelContainer.new()
-    bowl_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-    bowl_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+    bowl_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+    bowl_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
     bowl_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-    bowl_panel.offset_right = -12
     bowl_panel.offset_bottom = -104
     var vb := VBoxContainer.new()
-    vb.add_theme_constant_override("separation", 6)
+    vb.add_theme_constant_override("separation", 4)
     bowl_panel.add_child(vb)
     lbl_bowler = UI.label("", 20, Color(0.9, 0.95, 1.0))
+    lbl_bowler.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     vb.add_child(lbl_bowler)
-    var pr := HBoxContainer.new()
-    pr.add_theme_constant_override("separation", 10)
-    lbl_pace = UI.label("", 20)
-    lbl_pace.custom_minimum_size = Vector2(150, 0)
-    pr.add_child(lbl_pace)
-    sld_pace = HSlider.new()
-    sld_pace.min_value = 0.0
-    sld_pace.max_value = 1.0
-    sld_pace.step = 0.02
-    sld_pace.value = 0.6
-    sld_pace.custom_minimum_size = Vector2(300, 36)
-    sld_pace.value_changed.connect(_on_ctrl_changed)
-    pr.add_child(sld_pace)
-    vb.add_child(pr)
-    swing_row = HBoxContainer.new()
-    swing_row.add_theme_constant_override("separation", 8)
-    vb.add_child(swing_row)
-    for i in 3:
-        var b := Button.new()
-        b.toggle_mode = true
-        b.button_group = swing_group
-        b.custom_minimum_size = Vector2(150, 50)
-        b.toggled.connect(_on_swing_toggled)
-        swing_row.add_child(b)
-        swing_btns.append(b)
-    var sr := HBoxContainer.new()
-    sr.add_theme_constant_override("separation", 10)
-    var sl := UI.label("Spin", 20)
-    sl.custom_minimum_size = Vector2(150, 0)
-    sr.add_child(sl)
-    sld_spin = HSlider.new()
-    sld_spin.min_value = 0.2
-    sld_spin.max_value = 1.0
-    sld_spin.step = 0.02
-    sld_spin.value = 0.7
-    sld_spin.custom_minimum_size = Vector2(300, 36)
-    sld_spin.value_changed.connect(_on_ctrl_changed)
-    sr.add_child(sld_spin)
-    spin_row = sr
-    vb.add_child(sr)
     var lr := HBoxContainer.new()
     lr.add_theme_constant_override("separation", 8)
     var lens: Array = [["Yorker", 8.0], ["Full", 6.3], ["Good", 4.6], ["Short", 2.2]]
     for ln in lens:
-        var lb := UI.button(String(ln[0]), _on_length.bind(float(ln[1])), 100.0, 46.0)
-        lr.add_child(lb)
+        lr.add_child(UI.button(String(ln[0]), _on_length.bind(float(ln[1])), 100.0, 46.0))
     lr.add_child(UI.button("Field", _on_field, 100.0, 46.0))
-    vb.add_child(lr)
-    var rr := HBoxContainer.new()
-    rr.add_theme_constant_override("separation", 14)
     chk_round = CheckButton.new()
     chk_round.text = "Round the wicket"
     chk_round.toggled.connect(_on_round_toggled)
-    rr.add_child(chk_round)
-    btn_bowl = UI.button("BOWL!", _on_bowl, 190.0, 66.0)
-    rr.add_child(btn_bowl)
-    vb.add_child(rr)
+    lr.add_child(chk_round)
+    vb.add_child(lr)
     add_child(bowl_panel)
     bowl_panel.visible = false
+
+
+func _place(c: Control, left: bool, x: float, y: float) -> void:
+    var sz: Vector2 = c.custom_minimum_size
+    var ax: float = 0.0 if left else 1.0
+    c.anchor_left = ax
+    c.anchor_right = ax
+    c.anchor_top = 0.0
+    c.anchor_bottom = 0.0
+    if left:
+        c.offset_left = x
+        c.offset_right = x + sz.x
+    else:
+        c.offset_left = -x - sz.x
+        c.offset_right = -x
+    c.offset_top = y
+    c.offset_bottom = y + sz.y
+    add_child(c)
+    c.visible = false
+
+
+func _build_controls() -> void:
+    spin_pad = Ctl.SpinPad.new()
+    spin_pad.changed.connect(_on_ctrl_changed)
+    _place(spin_pad, true, 40.0, 250.0)
+    speed_bar = Ctl.SpeedBar.new()
+    speed_bar.stopped.connect(_on_speed_stopped)
+    _place(speed_bar, false, 30.0, 270.0)
+    btn_loft = Ctl.RoundBtn.new("LOFT", true, 46.0, Color(1.0, 0.7, 0.1))
+    _place(btn_loft, true, 40.0, 240.0)
+    btn_adv = Ctl.RoundBtn.new("ADVANCE", true, 46.0, Color(0.3, 0.7, 1.0))
+    btn_adv.toggled.connect(func(on: bool): advance_changed.emit(on))
+    _place(btn_adv, true, 150.0, 240.0)
+    stance_pad = Ctl.StancePad.new()
+    stance_pad.changed.connect(func(): stance_changed.emit())
+    _place(stance_pad, true, 40.0, 420.0)
+    btn_hit = Ctl.RoundBtn.new("HIT", false, 62.0, Color(0.95, 0.3, 0.2))
+    btn_hit.pressed.connect(func(): hit_pressed.emit())
+    _place(btn_hit, false, 40.0, 230.0)
+    btn_leave = Ctl.RoundBtn.new("LEAVE", false, 46.0, Color(0.6, 0.6, 0.7))
+    btn_leave.pressed.connect(func(): leave_pressed.emit())
+    _place(btn_leave, false, 190.0, 250.0)
+    dir_pad = Ctl.DirPad.new()
+    _place(dir_pad, false, 30.0, 400.0)
+    timing_bar = Ctl.TimingBar.new()
+    _place(timing_bar, false, 130.0, 16.0)
+
+
+func _on_speed_stopped(_v: float) -> void:
+    bowl_pressed.emit()
 
 
 func _on_length(z: float) -> void:
@@ -187,12 +200,7 @@ func _on_field() -> void:
     field_pressed.emit()
 
 
-func _on_ctrl_changed(_v: float) -> void:
-    _update_pace_label()
-    controls_changed.emit()
-
-
-func _on_swing_toggled(_on: bool) -> void:
+func _on_ctrl_changed() -> void:
     controls_changed.emit()
 
 
@@ -200,53 +208,43 @@ func _on_round_toggled(_on: bool) -> void:
     controls_changed.emit()
 
 
-func _update_pace_label() -> void:
-    var ms: float = lerpf(pace_lo, pace_hi, sld_pace.value)
-    lbl_pace.text = "Pace %d km/h" % int(ms * 3.6)
-
-
-func configure_bowl(spin: bool, lo: float, hi: float, info: String) -> void:
+## spin: true for spinners. nat: screen side (+1 right, -1 left) a stock delivery turns. off: batter's off_sign.
+func configure_bowl(spin: bool, lo: float, hi: float, info: String, nat: float = 1.0, off: float = 1.0) -> void:
     is_spin = spin
     pace_lo = lo
     pace_hi = hi
+    nat_sign = nat
+    off_mul = off
     lbl_bowler.text = info
-    _update_pace_label()
-    spin_row.visible = spin
-    var names: Array = ["Stock", "Variation", ""]
-    if not spin:
-        names = ["Outswing", "Straight", "Inswing"]
-    for i in 3:
-        swing_btns[i].text = names[i]
-        swing_btns[i].visible = names[i] != ""
-    swing_btns[1].set_pressed_no_signal(true)
-    swing_btns[0].set_pressed_no_signal(false)
-    swing_btns[2].set_pressed_no_signal(false)
-    if spin:
-        swing_btns[0].set_pressed_no_signal(true)
-        swing_btns[1].set_pressed_no_signal(false)
+    spin_pad.caption = "SPIN" if spin else "SWING"
+    spin_pad.set_val(Vector2(nat * 0.7, 0.0) if spin else Vector2.ZERO)
 
 
 func get_pace_ms() -> float:
-    return lerpf(pace_lo, pace_hi, sld_pace.value)
+    return lerpf(pace_lo, pace_hi, float(speed_bar.v))
 
 
-func get_pace01() -> float:
-    return sld_pace.value
+func get_pace_preview_ms() -> float:
+    return lerpf(pace_lo, pace_hi, 0.6)
+
+
+func is_no_ball() -> bool:
+    return bool(speed_bar.is_no_ball())
 
 
 func get_spin() -> float:
-    return sld_spin.value
+    var v: Vector2 = spin_pad.val
+    return clampf(v.length(), 0.2, 1.0)
 
 
 ## Fast bowlers: -1 outswing, 0 straight, +1 inswing. Spinners: 0 stock, 1 variation.
 func get_swing() -> int:
+    var v: Vector2 = spin_pad.val
     if is_spin:
-        return 1 if swing_btns[1].button_pressed else 0
-    if swing_btns[0].button_pressed:
-        return -1
-    if swing_btns[2].button_pressed:
-        return 1
-    return 0
+        return 1 if v.x * nat_sign < -0.12 else 0
+    if absf(v.x) < 0.25:
+        return 0
+    return int(signf(v.x) * off_mul)
 
 
 func get_round() -> bool:
@@ -261,6 +259,8 @@ func set_scoreboard(d: Dictionary) -> void:
 func hide_board() -> void:
     sbar.visible = false
     btn_pause.visible = false
+    show_bowl_panel(false)
+    show_bat_controls(false, false)
 
 
 func set_msg(t: String, sub: String = "") -> void:
@@ -278,6 +278,52 @@ func set_speed(t: String) -> void:
 
 func show_bowl_panel(v: bool) -> void:
     bowl_panel.visible = v
+    spin_pad.visible = v
+    speed_bar.visible = v
+    if v:
+        speed_bar.start()
+    else:
+        speed_bar.halt()
+
+
+## pro: swipe mode is on, so only LEAVE and the timing bar are shown.
+func show_bat_controls(v: bool, pro: bool, timing: bool = true) -> void:
+    btn_leave.visible = v
+    timing_bar.visible = v and timing
+    var simple: bool = v and not pro
+    btn_loft.visible = simple
+    btn_adv.visible = simple
+    stance_pad.visible = simple
+    btn_hit.visible = simple
+    dir_pad.visible = simple
+    if not v:
+        btn_loft.set_on(false)
+        btn_adv.set_on(false)
+
+
+func reset_toggles() -> void:
+    btn_loft.set_on(false)
+    btn_adv.set_on(false)
+
+
+func get_loft() -> bool:
+    return bool(btn_loft.on)
+
+
+func get_advance() -> bool:
+    return bool(btn_adv.on)
+
+
+func get_dir() -> Vector2:
+    return dir_pad.val
+
+
+func get_stance() -> Vector2:
+    return stance_pad.val
+
+
+func set_timing(p: float) -> void:
+    timing_bar.set_p(p)
 
 
 func _build_ask() -> void:
@@ -330,5 +376,3 @@ func _on_pause() -> void:
     pause_pressed.emit()
 
 
-func _on_bowl() -> void:
-    bowl_pressed.emit()

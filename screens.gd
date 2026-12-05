@@ -38,6 +38,8 @@ var opt_fps: OptionButton
 var opt_batcam: OptionButton
 var opt_bowlcam: OptionButton
 var chk_landing: CheckButton
+var chk_pro: CheckButton
+var chk_timing: CheckButton
 var settings_return: String = "menu"
 var moon_row: Control
 
@@ -706,6 +708,14 @@ func _build_settings() -> void:
     chk_landing.text = "Show where the ball will land when batting"
     chk_landing.toggled.connect(_on_landing_toggled)
     inner.add_child(chk_landing)
+    chk_timing = CheckButton.new()
+    chk_timing.text = "Show the batting timing bar"
+    chk_timing.toggled.connect(_on_timing_toggled)
+    inner.add_child(chk_timing)
+    chk_pro = CheckButton.new()
+    chk_pro.text = "Pro batting controls (swipe to hit, no LOFT/ADVANCE/HIT buttons)"
+    chk_pro.toggled.connect(_on_pro_toggled)
+    inner.add_child(chk_pro)
     lbl_lock = UI.wrap_label("", 20, 880.0)
     inner.add_child(lbl_lock)
     lbl_rec = UI.wrap_label("", 20, 880.0)
@@ -757,6 +767,8 @@ func _refresh_settings() -> void:
     opt_batcam.select(Settings.bat_cam)
     opt_bowlcam.select(Settings.bowl_cam)
     chk_landing.set_pressed_no_signal(Settings.show_landing)
+    chk_timing.set_pressed_no_signal(Settings.timing_bar)
+    chk_pro.set_pressed_no_signal(Settings.pro_controls)
     if Settings.max_preset < 2:
         lbl_lock.text = "Higher graphics options are locked because this phone cannot run them smoothly."
     else:
@@ -826,6 +838,16 @@ func _on_master(v: float) -> void:
 
 func _on_musicvol(v: float) -> void:
     Settings.music_volume = v
+    Settings.save()
+
+
+func _on_timing_toggled(on: bool) -> void:
+    Settings.timing_bar = on
+    Settings.save()
+
+
+func _on_pro_toggled(on: bool) -> void:
+    Settings.pro_controls = on
     Settings.save()
 
 
