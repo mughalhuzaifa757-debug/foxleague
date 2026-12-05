@@ -2195,6 +2195,7 @@ func _ask_break() -> void:
 
 
 func _ask_done() -> void:
+    mui.hide_board()
     if sum_view != null:
         sum_view.queue_free()
     sum_view = SummaryS.new()
