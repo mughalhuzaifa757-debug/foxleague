@@ -202,19 +202,26 @@ func _build_sky_and_light(moon_phase: int) -> void:
     elif id == "rainy":
         top = Color(0.3, 0.33, 0.38)
         hor = Color(0.46, 0.49, 0.52)
-        sun_base_energy = 0.3
-        amb = Color(0.65, 0.68, 0.72)
-        amb_e = 0.85
+        sun_base_energy = 0.75
+        amb = Color(0.78, 0.8, 0.85)
+        amb_e = 1.35
         env.fog_enabled = true
-        env.fog_light_color = Color(0.5, 0.53, 0.56)
-        env.fog_density = 0.006
+        env.fog_light_color = Color(0.6, 0.63, 0.67)
+        env.fog_density = 0.003
+        env.adjustment_enabled = true
+        env.adjustment_brightness = 1.15
+        env.adjustment_contrast = 1.08
     elif id == "night":
-        top = Color(0.015, 0.03, 0.09)
-        hor = Color(0.06, 0.08, 0.17)
-        sun_base_energy = 0.28
-        sun_col = Color(0.6, 0.7, 1.0)
-        amb = Color(0.32, 0.36, 0.55)
-        amb_e = 0.75
+        top = Color(0.04, 0.07, 0.18)
+        hor = Color(0.12, 0.16, 0.3)
+        sun_base_energy = 0.85
+        sun_col = Color(0.75, 0.82, 1.0)
+        amb = Color(0.5, 0.56, 0.8)
+        amb_e = 1.6
+        env.adjustment_enabled = true
+        env.adjustment_brightness = 1.2
+        env.adjustment_contrast = 1.1
+        env.adjustment_saturation = 1.1
     sky_mat.sky_top_color = top
     sky_mat.sky_horizon_color = hor
     sky_mat.ground_horizon_color = hor
@@ -514,7 +521,7 @@ func _build_floodlights() -> void:
         gm.albedo_color = Color(0.8, 0.8, 0.8)
         gm.emission_enabled = true
         gm.emission = Color(1.0, 0.97, 0.85)
-        gm.emission_energy_multiplier = 3.0 if is_night else 0.0
+        gm.emission_energy_multiplier = 4.0 if is_night else 0.0
         var glow := MeshInstance3D.new()
         var qm := BoxMesh.new()
         qm.size = Vector3(6.4, 3.4, 0.2)
@@ -525,8 +532,8 @@ func _build_floodlights() -> void:
         flood_glow.append(gm)
         if is_night and i < count:
             var ol := OmniLight3D.new()
-            ol.light_energy = 1.1
-            ol.omni_range = 150.0
+            ol.light_energy = 3.2
+            ol.omni_range = 220.0
             ol.light_color = Color(1.0, 0.96, 0.88)
             ol.position = base + Vector3(-cos(a) * 25.0, 36.0, -sin(a) * 25.0)
             add_child(ol)
