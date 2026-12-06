@@ -1838,7 +1838,8 @@ func _play_step(delta: float) -> void:
     var all_f: Array = fielders.duplicate()
     all_f.append(keeper_a)
     all_f.append(bowler_a)
-    if ball.bounces == 0 and ball.p.y > 0.25 and ball.p.y < 2.6:
+    # only a ball lifted above waist height can be caught; ground shots are fielded, not caught
+    if ball.bounces == 0 and ball.p.y > 0.75 and ball.p.y < 2.6:
         for f in all_f:
             if dropped.has(f):
                 continue
