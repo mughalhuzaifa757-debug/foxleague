@@ -102,6 +102,8 @@ var result_data: Dictionary = {}
 var run_anim: Dictionary = {}
 var walk_anim: Dictionary = {}
 var throw_anim: Dictionary = {}
+var run_ph: Dictionary = {}
+const RUN_LEG := 1.5
 var toss_state: Dictionary = {}
 var user_called_heads: bool = true
 var lag_timer: float = 0.0
@@ -149,6 +151,8 @@ func start(config: Dictionary) -> void:
     mui.hit_pressed.connect(_on_hit_pressed)
     mui.land_moved.connect(_on_land_moved)
     mui.leave_pressed.connect(_on_leave_pressed)
+    mui.run_pressed.connect(_on_run_pressed)
+    mui.cancel_run_pressed.connect(_on_cancel_run)
     mui.advance_changed.connect(_on_advance_changed)
     mui.stance_changed.connect(_apply_stance)
     mui.pause_pressed.connect(_on_pause)
@@ -1937,6 +1941,9 @@ func _catch(f: Node3D) -> void:
 func _fielded(f: Node3D) -> void:
     st = St.RESULT
     var d: float = Vector2(f.position.x, f.position.z - keeper_a.position.z).length()
+    if bat_side == "user":
+        _begin_run_phase(f, d)
+        return
     var tc: float = hit_time + 0.6 + d / 26.0
     var r: int = clampi(int(tc / 2.8), 0, 3)
     f.position = Vector3(ball.p.x, 0.0, ball.p.z)
@@ -1944,6 +1951,145 @@ func _fielded(f: Node3D) -> void:
     throw_anim = {"from": ball.p, "t": 0.0, "dur": clampf(d / 26.0 + 0.4, 0.4, 2.5), "fielder": f}
     var txt: String = "%d run%s" % [r, "" if r == 1 else "s"] if r > 0 else "Dot ball"
     _finish_ball({"runs": r, "text": txt, "legal": true, "fielded_by": f})
+
+# ------------------------------------------------------------------ interactive running (user batting)
+func _begin_run_phase(f: Node3D, d: float) -> void:
+    f.position = Vector3(ball.p.x, 0.0, ball.p.z)
+    _clip(f, ["field_pickup_ground_two_hands", "field_pickup_ground_one_hand"], false, 1.0, 0.0, 0.1)
+    var tdur: float = clampf(d / 26.0 + 0.4, 0.4, 2.5)
+    throw_anim = {"from": ball.p, "t": -0.3, "dur": tdur, "fielder": f}
+    # the batters had a head start while the ball was travelling
+    run_ph = {"t": 0.0, "deadline": tdur + 0.3 + 0.9, "legs": 0, "mode": "idle", "x": 0.0, "queued": false, "fielder": f}
+    mui.show_bat_controls(false, false)
+    mui.show_run_controls(true, false)
+    mui.set_msg("RUN?")
+    mui.set_hint("Watch the ball on the field map. Tap RUN to go, CANCEL RUN to turn back.")
+
+
+func _on_run_pressed() -> void:
+    if run_ph.is_empty() or float(run_ph["t"]) >= float(run_ph["deadline"]):
+        return
+    var mode: String = String(run_ph["mode"])
+    if mode == "idle":
+        _start_leg()
+    elif mode == "run":
+        run_ph["queued"] = true
+
+
+func _on_cancel_run() -> void:
+    if run_ph.is_empty() or String(run_ph["mode"]) != "run":
+        return
+    run_ph["mode"] = "back"
+    run_ph["queued"] = false
+    mui.show_run_controls(false, false)
+    mui.set_msg("Turning back!")
+    _run_face(true)
+
+
+func _ends() -> Array:
+    var even: bool = int(run_ph["legs"]) % 2 == 0
+    return [9.35 if even else -8.6, -8.6 if even else 9.35]
+
+
+func _run_face(back: bool) -> void:
+    var e: Array = _ends()
+    var dz: float = signf(float(e[1]) - float(e[0]))
+    if back:
+        dz = -dz
+    batter_a.face_dir(Vector3(0.0, 0.0, dz))
+    nonstriker_a.face_dir(Vector3(0.0, 0.0, -dz))
+
+
+func _start_leg() -> void:
+    run_ph["mode"] = "run"
+    run_ph["queued"] = false
+    run_ph["x"] = 0.0
+    _clip(batter_a, ["bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
+    _clip(nonstriker_a, ["bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
+    _run_face(false)
+    mui.show_run_controls(true, true)
+    mui.set_msg("Running!")
+
+
+func _run_idle_pose() -> void:
+    var e: Array = _ends()
+    batter_a.position.z = float(e[0])
+    nonstriker_a.position.z = float(e[1])
+    _clip(batter_a, ["bat_stance_idle", "general_idle"], true)
+    _clip(nonstriker_a, ["general_idle"], true)
+    batter_a.face_dir(Vector3(0.0, 0.0, -1.0 if float(e[0]) > 0.0 else 1.0))
+    nonstriker_a.face_dir(Vector3(0.0, 0.0, -1.0 if float(e[1]) > 0.0 else 1.0))
+
+
+func _run_phase_step(delta: float) -> void:
+    run_ph["t"] = float(run_ph["t"]) + delta
+    var mode: String = String(run_ph["mode"])
+    var x: float = float(run_ph["x"])
+    if mode == "run":
+        x += delta / RUN_LEG
+        if x >= 1.0:
+            run_ph["legs"] = int(run_ph["legs"]) + 1
+            x = 0.0
+            run_ph["x"] = 0.0
+            if bool(run_ph["queued"]) and float(run_ph["t"]) < float(run_ph["deadline"]):
+                _start_leg()
+            else:
+                run_ph["mode"] = "idle"
+                _run_idle_pose()
+                mui.show_run_controls(true, false)
+                mui.set_msg("%d run%s - RUN again?" % [int(run_ph["legs"]), "" if int(run_ph["legs"]) == 1 else "s"])
+            mode = String(run_ph["mode"])
+    elif mode == "back":
+        x -= delta / RUN_LEG
+        if x <= 0.0:
+            x = 0.0
+            run_ph["mode"] = "idle"
+            _run_idle_pose()
+            mui.show_run_controls(true, false)
+            mui.set_msg("Back in the crease")
+            mode = "idle"
+    run_ph["x"] = x
+    if mode == "run" or mode == "back":
+        var e: Array = _ends()
+        batter_a.position.z = lerpf(float(e[0]), float(e[1]), x)
+        nonstriker_a.position.z = lerpf(float(e[1]), float(e[0]), x)
+    # the ball reaches the stumps
+    if float(run_ph["t"]) >= float(run_ph["deadline"]):
+        if mode == "idle":
+            _end_run_phase(false)
+        elif mode == "run" and x >= 0.93:
+            run_ph["legs"] = int(run_ph["legs"]) + 1
+            _end_run_phase(false)
+        elif mode == "back" and x <= 0.07:
+            _end_run_phase(false)
+        else:
+            _end_run_phase(true)
+
+
+func _end_run_phase(out: bool) -> void:
+    var ph: Dictionary = run_ph
+    run_ph = {}
+    mui.show_run_controls(false, false)
+    var legs: int = int(ph["legs"])
+    var f: Node3D = ph["fielder"]
+    if not out:
+        _run_idle_pose()
+        var txt: String = "%d run%s" % [legs, "" if legs == 1 else "s"] if legs > 0 else "Dot ball"
+        _finish_ball({"runs": legs, "text": txt, "legal": true, "fielded_by": f, "no_anim": true})
+        return
+    if randf() < 0.5:
+        var tmp: int = int(inn["striker"])
+        inn["striker"] = int(inn["non"])
+        inn["non"] = tmp
+        var ta = batter_a
+        batter_a = nonstriker_a
+        nonstriker_a = ta
+    var fname: String = String(teams[bowl_side]["order"][0]["name"])
+    for p in teams[bowl_side]["order"]:
+        if _actor_of(bowl_side, p) == f:
+            fname = String(p["name"])
+    stad.hit_stumps("bat" if randf() < 0.5 else "bowl")
+    _wicket("runout", fname, legs)
 
 
 func _boundary(r: int) -> void:
@@ -1971,7 +2117,7 @@ func _keeper_name() -> String:
     return String(order[0]["name"])
 
 
-func _wicket(kind: String, by: String = "") -> void:
+func _wicket(kind: String, by: String = "", runs_before: int = 0) -> void:
     st = St.RESULT
     var out_text: String = ""
     var bn: String = String(cur_bowler["name"])
@@ -1987,6 +2133,9 @@ func _wicket(kind: String, by: String = "") -> void:
         Sfx.play("ball_hits_pad")
         Sfx.play("appeal_shout", -3.0)
         _clip(ump_a, ["umpire_signal_out_finger"], false)
+    elif kind == "runout":
+        out_text = "run out (%s)" % by
+        Sfx.play("ball_hits_stumps_bails")
     elif kind == "stumped":
         out_text = "st %s b %s" % [by, bn]
         Sfx.play("ball_hits_stumps_bails")
@@ -1994,7 +2143,7 @@ func _wicket(kind: String, by: String = "") -> void:
         out_text = "c %s b %s" % [by, bn]
     if kind != "lbw":
         _clip(ump_a, ["umpire_signal_out_finger"], false)
-    _finish_ball({"runs": 0, "wicket": true, "kind": kind, "text": "OUT! " + out_text, "out_text": out_text, "legal": true})
+    _finish_ball({"runs": 0, "wicket": true, "kind": kind, "text": "OUT! " + out_text, "out_text": out_text, "legal": true, "runs_before": runs_before})
 
 
 func _finish_ball(r: Dictionary) -> void:
@@ -2031,7 +2180,14 @@ func _finish_ball(r: Dictionary) -> void:
         ss["balls"] = int(ss["balls"]) + 1
         if is_w:
             inn["wkts"] = int(inn["wkts"]) + 1
-            bs["w"] = int(bs["w"]) + 1
+            if String(r.get("kind", "")) != "runout":
+                bs["w"] = int(bs["w"]) + 1
+            var rb: int = int(r.get("runs_before", 0))
+            if rb > 0:
+                inn["runs"] = int(inn["runs"]) + rb
+                ss["runs"] = int(ss["runs"]) + rb
+                bs["r"] = int(bs["r"]) + rb
+                inn["over_runs"] = int(inn["over_runs"]) + rb
             ss["out"] = String(r["out_text"])
             ss["in"] = false
             inn["over_log"].append("W")
@@ -2052,7 +2208,7 @@ func _finish_ball(r: Dictionary) -> void:
     var lab: String = String(shot.get("final_label", "")) if (shot_used() and bat_side == "user") else ""
     mui.set_msg(msg, lab if not is_w else "")
     if is_w:
-        _clip(batter_a, ["bat_bowled_stumps_hit_reaction" if String(r.get("kind", "")) == "bowled" else ("bat_lbw_reaction" if String(r.get("kind", "")) == "lbw" else "bat_caught_reaction")], false)
+        _clip(batter_a, ["bat_bowled_stumps_hit_reaction" if String(r.get("kind", "")) == "bowled" else ("bat_lbw_reaction" if String(r.get("kind", "")) == "lbw" else ("bat_run_out_fall" if String(r.get("kind", "")) == "runout" else "bat_caught_reaction"))], false)
     shot = {}
     _update_hud()
     # bowler celebrates / drops head
@@ -2061,7 +2217,7 @@ func _finish_ball(r: Dictionary) -> void:
     var rr: int = runs if not is_w else 0
     # run animation (batters swap) for 1 and 3 etc. and when not a boundary
     run_anim = {}
-    if rr > 0 and not bool(r.get("boundary", false)):
+    if rr > 0 and not bool(r.get("boundary", false)) and not bool(r.get("no_anim", false)):
         run_anim = {"runs": rr, "t": 0.0, "dur": float(rr) * 0.9}
         _clip(batter_a, ["bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
         _clip(nonstriker_a, ["bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
@@ -2085,6 +2241,9 @@ func _result_step(delta: float) -> void:
             throw_anim = {}
             ball_node.visible = false
             _clip(keeper_a, ["keeper_take_ball_chest"], false)
+    if not run_ph.is_empty():
+        _run_phase_step(delta)
+        return
     if not run_anim.is_empty():
         run_anim["t"] = float(run_anim["t"]) + delta
         var rt: float = float(run_anim["t"])

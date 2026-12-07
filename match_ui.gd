@@ -10,6 +10,8 @@ signal field_pressed
 signal length_picked(z)
 signal hit_pressed
 signal leave_pressed
+signal run_pressed
+signal cancel_run_pressed
 signal advance_changed(on)
 signal land_moved(v)
 signal stance_changed
@@ -41,6 +43,8 @@ var btn_loft = null
 var btn_adv = null
 var btn_hit = null
 var btn_leave = null
+var btn_run = null
+var btn_cancel = null
 var nat_sign: float = 1.0
 var off_mul: float = 1.0
 var ask_panel: PanelContainer
@@ -174,6 +178,14 @@ func _build_controls() -> void:
     btn_leave = Ctl.RoundBtn.new("LEAVE", false, 46.0, Color(0.6, 0.6, 0.7))
     btn_leave.pressed.connect(func(): leave_pressed.emit())
     _place(btn_leave, false, 190.0, 250.0)
+    btn_run = Ctl.RoundBtn.new("RUN", false, 62.0, Color(0.2, 0.85, 0.35))
+    btn_run.pressed.connect(func(): run_pressed.emit())
+    _place(btn_run, false, 40.0, 230.0)
+    btn_run.visible = false
+    btn_cancel = Ctl.RoundBtn.new("CANCEL RUN", false, 50.0, Color(1.0, 0.7, 0.1))
+    btn_cancel.pressed.connect(func(): cancel_run_pressed.emit())
+    _place(btn_cancel, false, 190.0, 245.0)
+    btn_cancel.visible = false
     dir_pad = Ctl.DirPad.new()
     _place(dir_pad, false, 30.0, 400.0)
     timing_bar = Ctl.TimingBar.new()
@@ -293,6 +305,11 @@ func show_bat_controls(v: bool, pro: bool, timing: bool = true, adv: bool = true
     if not v:
         btn_loft.set_on(false)
         btn_adv.set_on(false)
+
+
+func show_run_controls(run_v: bool, cancel_v: bool) -> void:
+    btn_run.visible = run_v
+    btn_cancel.visible = cancel_v
 
 
 func reset_toggles() -> void:
