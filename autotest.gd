@@ -64,6 +64,14 @@ func run_full() -> void:
         var mui: Control = game.mui
         if mui == null:
             continue
+        if not game.run_ph.is_empty():
+            var rm: String = String(game.run_ph["mode"])
+            if rm == "idle" and int(game.run_ph["legs"]) < 2 and randf() < 0.7:
+                game._on_run_pressed()
+                print("[FULL] RUN pressed legs=", game.run_ph["legs"])
+            elif rm == "run" and randf() < 0.08:
+                game._on_cancel_run()
+                print("[FULL] CANCEL pressed")
         if mui.ask_panel.visible:
             var tag: String = mui.ask_tag
             var pick: int = 0

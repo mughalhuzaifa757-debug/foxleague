@@ -2127,12 +2127,13 @@ func _run_phase_step(delta: float) -> void:
 
 func _end_run_phase(out: bool) -> void:
     var ph: Dictionary = run_ph
-    run_ph = {}
-    mui.show_run_controls(false, false)
     var legs: int = int(ph["legs"])
     var f: Node3D = ph["fielder"]
     if not out:
         _run_idle_pose()
+    run_ph = {}
+    mui.show_run_controls(false, false)
+    if not out:
         var txt: String = "%d run%s" % [legs, "" if legs == 1 else "s"] if legs > 0 else "Dot ball"
         _finish_ball({"runs": legs, "text": txt, "legal": true, "fielded_by": f, "no_anim": true})
         return
