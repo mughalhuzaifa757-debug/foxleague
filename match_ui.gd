@@ -144,6 +144,8 @@ func _place_b(c: Control, left: bool, x: float, gap: float) -> void:
         c.offset_right = -x
     c.offset_bottom = -gap
     c.offset_top = -gap - sz.y
+    add_child(c)
+    c.visible = false
 
 
 func _place(c: Control, left: bool, x: float, y: float) -> void:
