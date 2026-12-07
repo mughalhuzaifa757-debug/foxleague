@@ -155,64 +155,64 @@ func _build_team_select() -> void:
     var d: Dictionary = UI.make_panel(self, 1200.0, true)
     panels["teams"] = d["panel"]
     var box: VBoxContainer = d["box"]
+    box.add_theme_constant_override("separation", 6)
     lbl_team_title = UI.label("Choose your team", 36, UI.ACCENT)
     box.add_child(lbl_team_title)
-    var scroll := ScrollContainer.new()
-    scroll.custom_minimum_size = Vector2(0, 280)
-    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-    scroll.scroll_deadzone = 100000
-    scroll.gui_input.connect(_on_teams_input.bind(scroll))
-    teams_scroll = scroll
-    box.add_child(scroll)
-    var hb := HBoxContainer.new()
-    hb.add_theme_constant_override("separation", 16)
-    scroll.add_child(hb)
+    var head_p := _lp_panel(Color(0.1, 0.5, 0.85))
+    var hh := HBoxContainer.new()
+    hh.add_theme_constant_override("separation", 10)
+    hh.add_child(_lp_cell("#", 50, Color(1, 1, 1), 20))
+    hh.add_child(_lp_cell("", 64, Color(1, 1, 1), 20))
+    hh.add_child(_lp_cell("Team", 0, Color(1, 1, 1), 20))
+    hh.add_child(_lp_cell("Rating", 110, Color(1, 1, 1), 20, true))
+    hh.add_child(_lp_cell("Best batter", 300, Color(1, 1, 1), 20))
+    hh.add_child(_lp_cell("Best bowler", 300, Color(1, 1, 1), 20))
+    head_p.add_child(hh)
+    box.add_child(head_p)
+    var list := VBoxContainer.new()
+    list.add_theme_constant_override("separation", 4)
+    list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    box.add_child(list)
     for i in Data.TEAMS.size():
         var t: Dictionary = Data.TEAMS[i]
         var card := Button.new()
         card.toggle_mode = true
         card.button_group = card_group
-        card.custom_minimum_size = Vector2(240, 290)
-        card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        card.custom_minimum_size = Vector2(0, 62)
+        card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        card.size_flags_vertical = Control.SIZE_EXPAND_FILL
         card.toggled.connect(_on_card_toggled.bind(i))
-        var vb := VBoxContainer.new()
-        vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-        vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        vb.alignment = BoxContainer.ALIGNMENT_CENTER
-        vb.add_theme_constant_override("separation", 6)
-        var tr := TextureRect.new()
-        tr.texture = Assets.logo(String(t["id"]))
-        tr.custom_minimum_size = Vector2(150, 150)
-        tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-        tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-        tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        tr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-        vb.add_child(tr)
-        var nm := UI.label(String(t["name"]), 30)
-        nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        vb.add_child(nm)
         var sq: Array = Data.squads[t["id"]]
         var ordr: Array = Data.auto_order(sq)
-        var best_bat: Dictionary = ordr[0]
         var bowlers: Array = Data.bowlers_of(sq)
         bowlers.sort_custom(func(a, b): return float(a["bowl"]) > float(b["bowl"]))
-        var rt := UI.label("Rating %d" % int(t["rating"]), 22, Color(0.8, 0.9, 1.0))
-        rt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        rt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        vb.add_child(rt)
-        var st := UI.label("Bat: %s\nBowl: %s" % [best_bat["name"], bowlers[0]["name"]], 16, Color(0.75, 0.78, 0.85))
-        st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        st.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        vb.add_child(st)
-        card.add_child(vb)
-        hb.add_child(card)
+        var r := HBoxContainer.new()
+        r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+        r.offset_left = 12
+        r.offset_right = -12
+        r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        r.add_theme_constant_override("separation", 10)
+        var c1 := _lp_cell(str(i + 1), 50, Color(0.8, 0.9, 1.0), 26)
+        var tr := TextureRect.new()
+        tr.texture = Assets.logo(String(t["id"]))
+        tr.custom_minimum_size = Vector2(56, 56)
+        tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+        tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+        var c3 := _lp_cell(String(t["name"]), 0, Color(1, 1, 1), 30)
+        var c4 := _lp_cell(str(int(t["rating"])), 110, Color(1, 0.85, 0.3), 28, true)
+        var c5 := _lp_cell(String(ordr[0]["name"]), 300, Color(0.75, 0.78, 0.85), 20)
+        var c6 := _lp_cell(String(bowlers[0]["name"]), 300, Color(0.75, 0.78, 0.85), 20)
+        for c in [c1, tr, c3, c4, c5, c6]:
+            c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+            if c is Label:
+                (c as Label).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+            r.add_child(c)
+        card.add_child(r)
+        list.add_child(card)
         team_cards.append(card)
     var row := UI.hbox(box)
     row.add_child(UI.button("Back", _on_team_back, 200.0))
-    row.add_child(UI.button("<", _nudge_teams.bind(-1), 90.0))
-    row.add_child(UI.button(">", _nudge_teams.bind(1), 90.0))
     btn_team_next = UI.button("Select", _on_team_next, 300.0)
     row.add_child(btn_team_next)
 
@@ -262,26 +262,27 @@ func _on_team_next() -> void:
 # ------------------------------------------------------------------ line-up
 
 func _build_lineup() -> void:
-    var d: Dictionary = UI.make_panel(self, 1300.0, true)
+    var d: Dictionary = UI.make_panel(self, 1500.0, true)
     panels["lineup"] = d["panel"]
     var box: VBoxContainer = d["box"]
-    box.add_child(UI.label("Playing XI and batting order", 34, UI.ACCENT))
-    box.add_child(UI.wrap_label("Best batters open, the wicketkeeper bats near the end of the middle order, fast bowlers bat last. Use the arrows to change it, or press Auto setup.", 18, 1120.0))
+    box.add_theme_constant_override("separation", 4)
+    box.add_child(UI.label("Playing XI and batting order", 30, UI.ACCENT))
+    box.add_child(UI.label("Use Up / Down to change the batting order. Green = openers.", 16, Color(0.75, 0.78, 0.85)))
     var scroll := ScrollContainer.new()
     scroll.custom_minimum_size = Vector2(0, 120)
     scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
     box.add_child(scroll)
     lineup_box = VBoxContainer.new()
-    lineup_box.add_theme_constant_override("separation", 4)
+    lineup_box.add_theme_constant_override("separation", 2)
     lineup_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     scroll.add_child(lineup_box)
-    lbl_lineup_msg = UI.wrap_label("", 20, 1100.0)
+    lbl_lineup_msg = UI.wrap_label("", 18, 1300.0)
     box.add_child(lbl_lineup_msg)
     var row := UI.hbox(box)
-    row.add_child(UI.button("Back", _on_lineup_back, 160.0))
-    row.add_child(UI.button("Auto setup", _on_auto_order, 240.0))
-    row.add_child(UI.button("Reset names/looks", _on_reset_team, 300.0))
-    row.add_child(UI.button("Next", _on_lineup_next, 240.0))
+    row.add_child(UI.button("Back", _on_lineup_back, 160.0, 46.0))
+    row.add_child(UI.button("Auto setup", _on_auto_order, 240.0, 46.0))
+    row.add_child(UI.button("Reset names/looks", _on_reset_team, 300.0, 46.0))
+    row.add_child(UI.button("Next", _on_lineup_next, 240.0, 46.0))
 
 
 func _role_text(p: Dictionary) -> String:
@@ -315,8 +316,8 @@ func _lp_panel(col: Color) -> PanelContainer:
     s.bg_color = col
     s.content_margin_left = 12
     s.content_margin_right = 8
-    s.content_margin_top = 2
-    s.content_margin_bottom = 2
+    s.content_margin_top = 0
+    s.content_margin_bottom = 0
     p.add_theme_stylebox_override("panel", s)
     return p
 
@@ -329,11 +330,11 @@ func _refresh_lineup() -> void:
     var head := _lp_panel(Color(0.1, 0.5, 0.85))
     var hh := HBoxContainer.new()
     hh.add_theme_constant_override("separation", 6)
-    hh.add_child(_lp_cell("%s Innings (batting order)" % Data.TEAMS[int(cfg["user_team"])]["name"], 0, white, 22))
+    hh.add_child(_lp_cell("%s Innings (batting order)" % Data.TEAMS[int(cfg["user_team"])]["name"], 0, white, 20))
     hh.add_child(_lp_cell("Bat", 70, white, 18, true))
     hh.add_child(_lp_cell("Bowl", 70, white, 18, true))
     hh.add_child(_lp_cell("Bowling type", 200, white, 18))
-    hh.add_child(_lp_cell("", 280, white, 18))
+    hh.add_child(_lp_cell("", 270, white, 18))
     head.add_child(hh)
     lineup_box.add_child(head)
     for i in user_order.size():
@@ -350,20 +351,20 @@ func _refresh_lineup() -> void:
             nm += " (c)"
         if String(p["role"]) == "wk":
             nm += " †"
-        r.add_child(_lp_cell(nm, 0, fg, 22))
-        r.add_child(_lp_cell(str(int(p["bat"])), 70, fg, 22, true))
+        r.add_child(_lp_cell(nm, 0, fg, 20))
+        r.add_child(_lp_cell(str(int(p["bat"])), 70, fg, 20, true))
         var bowl_txt: String = str(int(p["bowl"])) if String(p["btype"]) != "" else "-"
-        r.add_child(_lp_cell(bowl_txt, 70, fg, 22, true))
+        r.add_child(_lp_cell(bowl_txt, 70, fg, 20, true))
         var bt: String = String(p["btype"])
         var bl: String = "-"
         if bt != "":
             bl = String(Data.BOWL_TYPES[bt]["label"])
-        r.add_child(_lp_cell(bl, 200, sub, 18))
-        var up := UI.button("Up", _on_move.bind(i, -1), 80.0, 40.0)
+        r.add_child(_lp_cell(bl, 200, sub, 17))
+        var up := UI.button("Up", _on_move.bind(i, -1), 80.0, 32.0)
         up.disabled = i == 0
         r.add_child(up)
-        r.add_child(UI.button("Edit", _on_edit.bind(i), 90.0, 40.0))
-        var dn := UI.button("Down", _on_move.bind(i, 1), 90.0, 40.0)
+        r.add_child(UI.button("Edit", _on_edit.bind(i), 90.0, 32.0))
+        var dn := UI.button("Down", _on_move.bind(i, 1), 90.0, 32.0)
         dn.disabled = i == user_order.size() - 1
         r.add_child(dn)
         pn.add_child(r)
