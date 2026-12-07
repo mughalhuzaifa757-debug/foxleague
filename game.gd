@@ -103,7 +103,7 @@ var run_anim: Dictionary = {}
 var walk_anim: Dictionary = {}
 var throw_anim: Dictionary = {}
 var run_ph: Dictionary = {}
-const RUN_LEG := 1.5
+const RUN_LEG := 1.4
 var toss_state: Dictionary = {}
 var user_called_heads: bool = true
 var lag_timer: float = 0.0
@@ -2015,7 +2015,7 @@ func _begin_run_phase(f: Node3D, d: float) -> void:
     var tdur: float = clampf(d / 26.0 + 0.4, 0.4, 2.5)
     throw_anim = {"from": ball.p, "t": -0.3, "dur": tdur, "fielder": f}
     # the batters had a head start while the ball was travelling
-    run_ph = {"t": 0.0, "deadline": tdur + 0.3 + 0.9, "legs": 0, "mode": "idle", "x": 0.0, "queued": false, "fielder": f}
+    run_ph = {"t": 0.0, "deadline": tdur + 0.3 + 1.3, "legs": 0, "mode": "idle", "x": 0.0, "queued": false, "fielder": f}
     mui.show_bat_controls(false, false)
     mui.show_run_controls(true, false)
     mui.set_msg("RUN?")
