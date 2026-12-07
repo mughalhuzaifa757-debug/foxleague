@@ -162,7 +162,7 @@ func _build_team_select() -> void:
     var hh := HBoxContainer.new()
     hh.add_theme_constant_override("separation", 10)
     hh.add_child(_lp_cell("#", 50, Color(1, 1, 1), 20))
-    hh.add_child(_lp_cell("", 64, Color(1, 1, 1), 20))
+    hh.add_child(_lp_cell("", 56, Color(1, 1, 1), 20))
     hh.add_child(_lp_cell("Team", 0, Color(1, 1, 1), 20))
     hh.add_child(_lp_cell("Rating", 110, Color(1, 1, 1), 20, true))
     hh.add_child(_lp_cell("Best batter", 300, Color(1, 1, 1), 20))
