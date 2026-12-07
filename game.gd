@@ -946,7 +946,7 @@ func _next_ball_ready() -> void:
         if Settings.pro_controls:
             mui.set_hint("Swipe in the direction you want to hit. Swipe when the ball is about to reach you.")
         else:
-            mui.set_hint("Aim with the bat pad. Tap HIT in the green.")
+            mui.set_hint("Tap when the ball is in the green. LOFT lifts the shot.")
         mui.show_bat_controls(true, Settings.pro_controls, Settings.timing_bar, Settings.adv_buttons)
         mui.reset_toggles()
         advance_on = false

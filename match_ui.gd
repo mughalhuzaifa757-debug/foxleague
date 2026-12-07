@@ -107,6 +107,9 @@ func _build_messages() -> void:
     lbl_hint.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
     lbl_hint.offset_top = 10
     lbl_hint.offset_bottom = 46
+    lbl_hint.offset_left = 150
+    lbl_hint.offset_right = -600
+    lbl_hint.clip_text = true
     lbl_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     lbl_speed = UI.hud_label(self, 28)
     lbl_speed.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -387,6 +390,7 @@ func ask(tag: String, title: String, body: String, options: Array, body_height: 
     ask_body.text = body
     var vh: float = size.y
     var n: int = maxi(options.size(), 1)
+    body_height = maxf(body_height, float(body.length() / 50 + body.count("\n") + 1) * 30.0)
     var bh: float = clampf((vh - 120.0 - minf(body_height, 120.0)) / float(n) - 8.0, 38.0, 56.0)
     var max_h: float = maxf(vh - 110.0 - (bh + 8.0) * float(n), 40.0)
     ask_scroll.custom_minimum_size = Vector2(760, minf(body_height, max_h))

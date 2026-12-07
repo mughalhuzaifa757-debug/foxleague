@@ -369,6 +369,18 @@ func _refresh_lineup() -> void:
         r.add_child(dn)
         pn.add_child(r)
         lineup_box.add_child(pn)
+        for ch in r.get_children():
+            if ch is Button:
+                _compact_button(ch as Button)
+
+
+func _compact_button(b: Button) -> void:
+    b.add_theme_font_size_override("font_size", 18)
+    for sn in ["normal", "hover", "pressed", "disabled", "focus"]:
+        var sb: StyleBox = b.get_theme_stylebox(sn, "Button").duplicate()
+        sb.content_margin_top = 1
+        sb.content_margin_bottom = 1
+        b.add_theme_stylebox_override(sn, sb)
 
 
 func _cell(text: String, w: float) -> Label:
