@@ -28,7 +28,7 @@ jobs:
         run: |
           mkdir -p shots
           export SHOT_DIR=$PWD/shots
-          timeout 240 xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --audio-driver Dummy --resolution 1600x720 --fixed-fps 20 -- autotest > shots/run.log 2>&1 || true
+          timeout 240 xvfb-run -a -s "-screen 0 1536x720x24" godot --rendering-driver opengl3 --audio-driver Dummy --resolution 1536x720 --fixed-fps 20 -- autotest > shots/run.log 2>&1 || true
           cat shots/run.log | tail -80
 
       - name: Save screenshots to a branch

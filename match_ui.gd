@@ -60,7 +60,7 @@ var pressing: bool = false
 
 
 func _ready() -> void:
-    set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    UI.fit(self)
     mouse_filter = Control.MOUSE_FILTER_IGNORE
     capture = Control.new()
     capture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -385,7 +385,7 @@ func ask(tag: String, title: String, body: String, options: Array, body_height: 
     ask_tag = tag
     ask_title.text = title
     ask_body.text = body
-    var vh: float = get_viewport_rect().size.y
+    var vh: float = size.y
     var n: int = maxi(options.size(), 1)
     var bh: float = clampf((vh - 120.0 - minf(body_height, 120.0)) / float(n) - 8.0, 38.0, 56.0)
     var max_h: float = maxf(vh - 110.0 - (bh + 8.0) * float(n), 40.0)

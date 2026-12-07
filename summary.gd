@@ -71,7 +71,7 @@ func _column(iv: Dictionary, logo: Texture2D) -> VBoxContainer:
 
 
 func build(innings: Array, result: String, logos: Array) -> void:
-    set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    UI.fit(self)
     var bg := ColorRect.new()
     bg.color = Color(0.02, 0.02, 0.08, 0.93)
     bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

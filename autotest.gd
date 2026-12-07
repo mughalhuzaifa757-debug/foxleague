@@ -14,6 +14,10 @@ func _ready() -> void:
     if d != "":
         dir = d
     DirAccess.make_dir_recursive_absolute(dir)
+    # reproduce a phone on the Low graphics preset (960x540 viewport)
+    Settings.preset = 0
+    if main.has_method("_apply_graphics"):
+        main._apply_graphics()
     run()
 
 

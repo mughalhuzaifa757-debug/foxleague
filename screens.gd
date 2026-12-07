@@ -46,7 +46,7 @@ var moon_row: Control
 
 
 func _ready() -> void:
-    set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    UI.fit(self)
     mouse_filter = Control.MOUSE_FILTER_IGNORE
     _build_menu()
     _build_team_select()

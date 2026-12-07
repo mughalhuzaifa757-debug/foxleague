@@ -135,3 +135,26 @@ static func hbox(parent: Control, sep: int = 12) -> HBoxContainer:
     h.add_theme_constant_override("separation", sep)
     parent.add_child(h)
     return h
+
+
+## Design height the layouts were built for. At lower graphics presets the viewport is smaller, so
+## UI roots are scaled down and given a bigger logical size, and every screen keeps the same layout.
+const DESIGN_H := 720.0
+
+
+static func ui_scale(vp: Vector2) -> float:
+    return clampf(vp.y / DESIGN_H, 0.4, 2.0)
+
+
+static func fit(c: Control) -> void:
+    var apply := func() -> void:
+        if not is_instance_valid(c) or not c.is_inside_tree():
+            return
+        var vp: Vector2 = c.get_viewport().get_visible_rect().size
+        var s: float = ui_scale(vp)
+        c.set_anchors_preset(Control.PRESET_TOP_LEFT)
+        c.scale = Vector2(s, s)
+        c.position = Vector2.ZERO
+        c.size = vp / s
+    apply.call()
+    c.get_viewport().size_changed.connect(apply)

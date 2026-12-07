@@ -1019,8 +1019,8 @@ func _open_field_editor() -> void:
         return
     mui.show_bowl_panel(false)
     field_overlay = Control.new()
-    field_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     layer.add_child(field_overlay)
+    UI.fit(field_overlay)
     var dim := ColorRect.new()
     dim.color = Color(0, 0, 0, 0.72)
     dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1110,6 +1110,9 @@ func _update_radar(delta: float) -> void:
     if ball != null:
         radar.ball = ball.p
     radar.show_ball = ball_node.visible
+    var rs: float = UI.ui_scale(get_viewport().get_visible_rect().size)
+    radar.scale = Vector2(rs, rs)
+    radar.position = Vector2(14.0, 58.0) * rs
     radar.queue_redraw()
 
 
