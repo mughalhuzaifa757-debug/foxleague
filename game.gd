@@ -1186,6 +1186,11 @@ func _make_ball(bowler: Dictionary, speed: float, target: Vector3, swing: int, s
 
 
 func _update_preview() -> void:
+    preview_mesh.clear_surfaces()
+    return
+
+
+func _update_preview_unused() -> void:
     if bowl_side != "user" or st != St.WAIT or cur_bowler.is_empty():
         return
     var rnd: bool = mui.get_round()
@@ -1353,11 +1358,55 @@ func _on_leave_pressed() -> void:
     _clip(batter_a, ["bat_leave_alone"], false)
 
 
+## Simple mode: the batter picks the shot that suits the delivery (length, line, speed). Degrees, + is the off side.
 func _auto_rel() -> float:
     var off_rel: float = float(delivery_info["x"]) * off_sign
-    if pitch_z < 3.0:
-        return (75.0 if off_rel > 0.3 else -50.0) + randf_range(-10.0, 10.0)
-    return clampf(off_rel * 55.0, -75.0, 75.0) + randf_range(-8.0, 8.0)
+    var pz: float = pitch_z
+    var adv: bool = advance_on
+    var rel: float
+    if pz > 7.6:
+        # yorker / very full: dig it out, mostly straight
+        rel = clampf(off_rel * 30.0, -35.0, 35.0)
+    elif pz > 6.4:
+        # full: drive
+        if off_rel > 0.6:
+            rel = randf_range(42.0, 62.0)
+        elif off_rel > 0.2:
+            rel = randf_range(18.0, 36.0)
+        elif off_rel > -0.25:
+            rel = randf_range(-10.0, 10.0)
+        else:
+            rel = randf_range(-48.0, -24.0)
+    elif pz > 4.6:
+        # good length: push / drive / flick
+        if off_rel > 0.6:
+            rel = randf_range(50.0, 75.0)
+        elif off_rel > 0.2:
+            rel = randf_range(25.0, 45.0)
+        elif off_rel > -0.25:
+            rel = randf_range(-18.0, 12.0)
+        else:
+            rel = randf_range(-62.0, -32.0)
+    elif pz > 3.4:
+        # back of a length: punch / cut / flick
+        if off_rel > 0.5:
+            rel = randf_range(65.0, 95.0)
+        elif off_rel > 0.1:
+            rel = randf_range(35.0, 60.0)
+        else:
+            rel = randf_range(-80.0, -35.0)
+    else:
+        # short: cut it if it is wide, otherwise pull
+        if off_rel > 0.5:
+            rel = randf_range(70.0, 100.0)
+        elif off_rel > -0.1:
+            rel = randf_range(-85.0, -55.0)
+        else:
+            rel = randf_range(-110.0, -70.0)
+    if adv and pz > 4.4:
+        # stepping down the pitch: hit it straighter, over the bowler
+        rel *= 0.45
+    return rel
 
 
 func _on_hit_pressed() -> void:
@@ -1376,10 +1425,8 @@ func _on_hit_pressed() -> void:
         var mag: float = clampf(v.length(), 0.0, 1.0)
         aimed = mag >= 0.25
         if aimed:
-            var cb: Basis = cam.global_transform.basis
-            var right := Vector3(cb.x.x, 0.0, cb.x.z).normalized()
-            var fwd := Vector3(-cb.z.x, 0.0, -cb.z.z).normalized()
-            var dirw: Vector3 = (right * v.x + fwd * v.y).normalized()
+            # same orientation as the field map: up = straight back past the bowler, right = right on the map
+            var dirw := Vector3(-v.x, 0.0, -v.y).normalized()
             rel = rad_to_deg(atan2(dirw.x, -dirw.z)) * off_sign
             power = lerpf(0.82, 1.0, mag) if loft else lerpf(0.4, 0.7, mag)
     # length based timing help: stepping out helps on full balls, hurts on short ones
@@ -1575,15 +1622,24 @@ func _apply_shot_at_contact() -> void:
     var ang: float = a + deg_to_rad(randf_range(-err, err))
     var dir := Vector3(sin(ang), 0.0, -cos(ang))
     var spd: float = lerpf(9.0, 36.0, power) * (0.5 + 0.5 * q)
-    var up: float = spd * 0.08
+    # elevation follows the ball: a flat drive stays on the ground, a short ball at chest height is hit up
+    var pz: float = pitch_z
+    var cy: float = c.y
+    var lofted_s: bool = bool(shot["lofted"])
+    var natural: float = 0.05
+    if pz < 3.4 or cy > 1.0:
+        natural = 0.10 + 0.22 * clampf((cy - 0.6) / 0.9, 0.0, 1.0) * clampf(power, 0.4, 1.0)
+    var up: float = spd * natural
     if defensive:
         spd = randf_range(1.5, 5.0)
         up = 0.2
         dir = Vector3(randf_range(-0.4, 0.4), 0.0, -1.0).normalized()
-    elif q >= 0.75 and bool(shot["lofted"]):
-        up = spd * (0.34 + 0.12 * randf())
+    elif lofted_s and q >= 0.75:
+        up = spd * (0.34 + 0.12 * randf()) * (0.65 if cy < 0.4 else 1.0)
+    elif lofted_s and q >= 0.5:
+        up = spd * (0.2 + 0.1 * randf())
     elif q < 0.5:
-        up = spd * 0.55
+        up = spd * (0.5 if lofted_s else natural + 0.12)
     var edge: bool = (q < 0.5 and randf() < 0.28 and not defensive)
     if edge:
         dir = Vector3(randf_range(-0.7, 0.7), 0.0, 1.0).normalized()
@@ -1984,6 +2040,8 @@ func _on_cancel_run() -> void:
     mui.show_run_controls(false, false)
     mui.set_msg("Turning back!")
     _run_face(true)
+    _clip(batter_a, ["bat_run_turn_and_return"], false, 1.4, 0.0, 0.08)
+    _clip(nonstriker_a, ["bat_run_turn_and_return"], false, 1.4, 0.0, 0.08)
 
 
 func _ends() -> Array:
@@ -2004,8 +2062,8 @@ func _start_leg() -> void:
     run_ph["mode"] = "run"
     run_ph["queued"] = false
     run_ph["x"] = 0.0
-    _clip(batter_a, ["bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
-    _clip(nonstriker_a, ["bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
+    _clip(batter_a, ["bat_run_between_wickets_v2", "bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
+    _clip(nonstriker_a, ["bat_run_between_wickets_v2", "bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
     _run_face(false)
     mui.show_run_controls(true, true)
     mui.set_msg("Running!")
@@ -2058,6 +2116,7 @@ func _run_phase_step(delta: float) -> void:
         if mode == "idle":
             _end_run_phase(false)
         elif mode == "run" and x >= 0.93:
+            _clip(batter_a, ["bat_dive_to_crease"], false)
             run_ph["legs"] = int(run_ph["legs"]) + 1
             _end_run_phase(false)
         elif mode == "back" and x <= 0.07:
@@ -2208,7 +2267,7 @@ func _finish_ball(r: Dictionary) -> void:
     var lab: String = String(shot.get("final_label", "")) if (shot_used() and bat_side == "user") else ""
     mui.set_msg(msg, lab if not is_w else "")
     if is_w:
-        _clip(batter_a, ["bat_bowled_stumps_hit_reaction" if String(r.get("kind", "")) == "bowled" else ("bat_lbw_reaction" if String(r.get("kind", "")) == "lbw" else ("bat_run_out_fall" if String(r.get("kind", "")) == "runout" else "bat_caught_reaction"))], false)
+        _clip(batter_a, ["bat_bowled_reaction_v2" if String(r.get("kind", "")) == "bowled" else "", "bat_bowled_stumps_hit_reaction" if String(r.get("kind", "")) == "bowled" else ("bat_lbw_reaction" if String(r.get("kind", "")) == "lbw" else ("bat_run_out_fall" if String(r.get("kind", "")) == "runout" else "bat_caught_reaction"))], false)
     shot = {}
     _update_hud()
     # bowler celebrates / drops head
@@ -2219,8 +2278,8 @@ func _finish_ball(r: Dictionary) -> void:
     run_anim = {}
     if rr > 0 and not bool(r.get("boundary", false)) and not bool(r.get("no_anim", false)):
         run_anim = {"runs": rr, "t": 0.0, "dur": float(rr) * 0.9}
-        _clip(batter_a, ["bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
-        _clip(nonstriker_a, ["bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
+        _clip(batter_a, ["bat_run_between_wickets_v2", "bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
+        _clip(nonstriker_a, ["bat_run_between_wickets_v2", "bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
     result_timer = 2.4 if not is_w else 3.0
 
 

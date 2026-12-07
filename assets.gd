@@ -14,6 +14,7 @@ var misc_index: Dictionary = {}
 var misc_base: int = 0
 var char_info: Array = []
 var clips: Dictionary = {}
+var stump_anim: Dictionary = {}
 var bones: Array = []
 var floats: PackedFloat32Array = PackedFloat32Array()
 var hands: Dictionary = {}
@@ -72,6 +73,10 @@ func _load_all() -> void:
         bones = clj["bones"]
         clips = clj["clips"]
     floats = _misc_bytes("clips.bin").to_float32_array()
+    if misc_index.has("stumps_shatter.json"):
+        var sj = JSON.parse_string(_misc_bytes("stumps_shatter.json").get_string_from_utf8())
+        if typeof(sj) == TYPE_DICTIONARY:
+            stump_anim = sj
     var hj = JSON.parse_string(_misc_bytes("hands.json").get_string_from_utf8())
     if typeof(hj) == TYPE_DICTIONARY:
         hands = hj

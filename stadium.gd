@@ -350,12 +350,46 @@ func _build_lines() -> void:
 
 
 func hit_stumps(end: String) -> void:
-    for n in stumps[end]:
-        var tw := create_tween()
-        var tgt: Vector3 = (n as Node3D).position + Vector3(randf_range(-0.5, 0.5), randf_range(0.1, 0.6), randf_range(-1.0, 1.0) * (1.0 if end == "bat" else -1.0))
-        tw.set_parallel(true)
-        tw.tween_property(n, "position", tgt, 0.5)
-        tw.tween_property(n, "rotation", Vector3(randf_range(-2, 2), randf_range(-2, 2), randf_range(-2, 2)), 0.5)
+    var A: Dictionary = Assets.stump_anim
+    if A.is_empty():
+        for n in stumps[end]:
+            var tw := create_tween()
+            var tgt: Vector3 = (n as Node3D).position + Vector3(randf_range(-0.5, 0.5), randf_range(0.1, 0.6), randf_range(-1.0, 1.0) * (1.0 if end == "bat" else -1.0))
+            tw.set_parallel(true)
+            tw.tween_property(n, "position", tgt, 0.5)
+            tw.tween_property(n, "rotation", Vector3(randf_range(-2, 2), randf_range(-2, 2), randf_range(-2, 2)), 0.5)
+        return
+    var dur: float = float(A.get("dur", 1.2))
+    var tw2 := create_tween()
+    tw2.tween_method(_stump_frame.bind(end), 0.0, dur, dur)
+
+
+## Plays the stumps_shatter clip (authored along x = ball travel, z = across the stumps).
+func _stump_frame(t: float, end: String) -> void:
+    var A: Dictionary = Assets.stump_anim
+    var keys: Array = ["stump_leg", "stump_middle", "stump_off", "bail_leg", "bail_off"]
+    var arr: Array = stumps[end]
+    var sgn: float = 1.0 if end == "bat" else -1.0
+    var dur: float = float(A.get("dur", 1.2))
+    for i in keys.size():
+        var k: Dictionary = A[keys[i]]
+        var tr: Array = k["translation"]
+        var rt: Array = k["rotation"]
+        var nf: int = tr.size()
+        var f: float = clampf(t / dur, 0.0, 1.0) * float(nf - 1)
+        var i0: int = int(floor(f))
+        var i1: int = mini(i0 + 1, nf - 1)
+        var w: float = f - float(i0)
+        var p0: Vector3 = Vector3(tr[i0][0], tr[i0][1], tr[i0][2])
+        var p1: Vector3 = Vector3(tr[i1][0], tr[i1][1], tr[i1][2])
+        var p: Vector3 = p0.lerp(p1, w) - Vector3(tr[0][0], tr[0][1], tr[0][2])
+        var q0 := Quaternion(rt[i0][0], rt[i0][1], rt[i0][2], rt[i0][3])
+        var q1 := Quaternion(rt[i1][0], rt[i1][1], rt[i1][2], rt[i1][3])
+        var q: Quaternion = q0.slerp(q1, w)
+        var n: Node3D = arr[i]
+        var home: Transform3D = stump_home[n]
+        n.position = home.origin + Vector3(p.z * sgn, p.y, -p.x * sgn)
+        n.basis = Basis(Quaternion(q.z * sgn, q.y, -q.x * sgn, q.w))
 
 
 func reset_stumps() -> void:

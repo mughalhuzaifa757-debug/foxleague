@@ -129,6 +129,23 @@ func _build_bowl_panel() -> void:
     bowl_panel.visible = false
 
 
+func _place_b(c: Control, left: bool, x: float, gap: float) -> void:
+    var sz: Vector2 = c.custom_minimum_size
+    var ax: float = 0.0 if left else 1.0
+    c.anchor_left = ax
+    c.anchor_right = ax
+    c.anchor_top = 1.0
+    c.anchor_bottom = 1.0
+    if left:
+        c.offset_left = x
+        c.offset_right = x + sz.x
+    else:
+        c.offset_left = -x - sz.x
+        c.offset_right = -x
+    c.offset_bottom = -gap
+    c.offset_top = -gap - sz.y
+
+
 func _place(c: Control, left: bool, x: float, y: float) -> void:
     var sz: Vector2 = c.custom_minimum_size
     var ax: float = 0.0 if left else 1.0
@@ -171,7 +188,7 @@ func _build_controls() -> void:
     _place(btn_adv, true, 150.0, 240.0)
     stance_pad = Ctl.StancePad.new()
     stance_pad.changed.connect(func(): stance_changed.emit())
-    _place(stance_pad, true, 40.0, 420.0)
+    _place_b(stance_pad, true, 20.0, 112.0)
     btn_hit = Ctl.RoundBtn.new("HIT", false, 62.0, Color(0.95, 0.3, 0.2))
     btn_hit.pressed.connect(func(): hit_pressed.emit())
     _place(btn_hit, false, 40.0, 230.0)
@@ -187,7 +204,7 @@ func _build_controls() -> void:
     _place(btn_cancel, false, 190.0, 245.0)
     btn_cancel.visible = false
     dir_pad = Ctl.DirPad.new()
-    _place(dir_pad, false, 30.0, 400.0)
+    _place_b(dir_pad, false, 24.0, 112.0)
     timing_bar = Ctl.TimingBar.new()
     _place(timing_bar, false, 130.0, 16.0)
 
@@ -339,7 +356,7 @@ func set_timing(p: float) -> void:
 
 func _build_ask() -> void:
     ask_panel = PanelContainer.new()
-    ask_panel.custom_minimum_size = Vector2(900, 0)
+    ask_panel.custom_minimum_size = Vector2(800, 0)
     ask_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
     ask_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
     ask_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -349,9 +366,10 @@ func _build_ask() -> void:
     ask_title = UI.label("", 34, UI.ACCENT)
     vb.add_child(ask_title)
     ask_scroll = ScrollContainer.new()
-    ask_scroll.custom_minimum_size = Vector2(860, 60)
+    ask_scroll.custom_minimum_size = Vector2(760, 60)
+    ask_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
     vb.add_child(ask_scroll)
-    ask_body = UI.wrap_label("", 22, 840.0)
+    ask_body = UI.wrap_label("", 22, 740.0)
     ask_scroll.add_child(ask_body)
     ask_buttons = VBoxContainer.new()
     ask_buttons.add_theme_constant_override("separation", 8)
@@ -365,12 +383,15 @@ func ask(tag: String, title: String, body: String, options: Array, body_height: 
     ask_tag = tag
     ask_title.text = title
     ask_body.text = body
-    var max_h: float = maxf(get_viewport_rect().size.y - 90.0 - 70.0 * float(options.size()), 60.0)
-    ask_scroll.custom_minimum_size = Vector2(860, minf(body_height, max_h))
+    var vh: float = get_viewport_rect().size.y
+    var n: int = maxi(options.size(), 1)
+    var bh: float = clampf((vh - 120.0 - minf(body_height, 120.0)) / float(n) - 8.0, 38.0, 56.0)
+    var max_h: float = maxf(vh - 110.0 - (bh + 8.0) * float(n), 40.0)
+    ask_scroll.custom_minimum_size = Vector2(760, minf(body_height, max_h))
     for c in ask_buttons.get_children():
         c.queue_free()
     for i in options.size():
-        ask_buttons.add_child(UI.button(String(options[i]), _on_ask_button.bind(i), 840.0, 56.0))
+        ask_buttons.add_child(UI.button(String(options[i]), _on_ask_button.bind(i), 760.0, bh))
     ask_panel.visible = true
 
 
