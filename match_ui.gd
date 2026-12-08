@@ -78,12 +78,12 @@ func _on_capture_input(ev: InputEvent) -> void:
     if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
         if ev.pressed:
             pressing = true
-            pointer.emit("press", ev.position)
+            pointer.emit("press", ev.position * scale.x)
         elif pressing:
             pressing = false
-            pointer.emit("release", ev.position)
+            pointer.emit("release", ev.position * scale.x)
     elif ev is InputEventMouseMotion and pressing:
-        pointer.emit("drag", ev.position)
+        pointer.emit("drag", ev.position * scale.x)
 
 
 func _build_board() -> void:

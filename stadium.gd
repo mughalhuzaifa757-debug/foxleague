@@ -136,6 +136,7 @@ var door := Vector3(-64.0, 0.0, 0.0)
 var ready_spot := Vector3(-66.5, 0.0, 2.5)
 var stumps := {"bat": [], "bowl": []}
 var stump_home := {}
+var stump_tw: Tween = null
 var is_night: bool = false
 var sun_base_energy: float = 1.0
 
@@ -360,8 +361,10 @@ func hit_stumps(end: String) -> void:
             tw.tween_property(n, "rotation", Vector3(randf_range(-2, 2), randf_range(-2, 2), randf_range(-2, 2)), 0.5)
         return
     var dur: float = float(A.get("dur", 1.2))
-    var tw2 := create_tween()
-    tw2.tween_method(_stump_frame.bind(end), 0.0, dur, dur)
+    if stump_tw != null and stump_tw.is_valid():
+        stump_tw.kill()
+    stump_tw = create_tween()
+    stump_tw.tween_method(_stump_frame.bind(end), 0.0, dur, dur)
 
 
 ## Plays the stumps_shatter clip (authored along x = ball travel, z = across the stumps).
@@ -393,6 +396,8 @@ func _stump_frame(t: float, end: String) -> void:
 
 
 func reset_stumps() -> void:
+    if stump_tw != null and stump_tw.is_valid():
+        stump_tw.kill()
     for end in ["bat", "bowl"]:
         for n in stumps[end]:
             (n as Node3D).transform = stump_home[n]

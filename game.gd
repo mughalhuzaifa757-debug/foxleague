@@ -103,6 +103,8 @@ var run_anim: Dictionary = {}
 var walk_anim: Dictionary = {}
 var throw_anim: Dictionary = {}
 var run_ph: Dictionary = {}
+var swipe_start: Vector2 = Vector2.ZERO
+var swipe_on: bool = false
 const RUN_LEG := 1.4
 var toss_state: Dictionary = {}
 var user_called_heads: bool = true
@@ -643,9 +645,17 @@ func _field_spots() -> Array:
     var base: Array = _preset_spots(_auto_preset())
     if not field_custom.is_empty() and bowl_side == "user":
         base = field_custom
+    var custom: bool = (not field_custom.is_empty() and bowl_side == "user")
+    var kz: float = _keeper_z()
     var out: Array = []
     for v in base:
-        out.append(Vector3(v.x * off_sign, 0.0, v.z))
+        var p := Vector3(v.x * off_sign, 0.0, v.z)
+        if not custom and p.z > 10.6 and p.z < 16.0 and absf(p.x) < 6.0:
+            # slip cordon: stands level with the keeper (well back for fast bowling), never close to the batter
+            p.z = kz + 0.7
+        if absf(p.x) < 2.2 and p.z > -12.5 and p.z < 11.5:
+            p.x = 2.4 if p.x >= 0.0 else -2.4
+        out.append(p)
     out.sort_custom(func(a, b): return Vector2(a.x, a.z).length() < Vector2(b.x, b.z).length())
     return out
 
@@ -694,6 +704,8 @@ func _setup_field_side() -> void:
 
 
 func _place_field() -> void:
+    if keeper_a == null or fielders.is_empty():
+        return
     var spots: Array = _field_spots()
     fielders.sort_custom(func(a, b): return float(fielder_players.get(a, {"field": 60.0})["field"]) < float(fielder_players.get(b, {"field": 60.0})["field"]))
     var rest_list: Array = fielders.duplicate()
@@ -735,7 +747,7 @@ func _keeper_stand() -> void:
 
 
 func _setup_umpires() -> void:
-    _place(ump_a, Vector3(-0.6, 0.0, -12.1), Vector3(0.0, 0.0, 1.0))
+    _place(ump_a, Vector3(-0.35, 0.0, -11.5), Vector3(0.0, 0.0, 1.0))
     _clip(ump_a, ["umpire_idle"], true)
     ump_a.rate = 0.0
     _place(ump_b, Vector3(-17.0 * off_sign, 0.0, 8.84), Vector3(off_sign, 0.0, 0.0))
@@ -881,7 +893,7 @@ func _prepare_bowler_actor() -> void:
     var arm: float = float(info["arm"])
     var rnd: bool = mui.get_round() if mui.bowl_panel.visible else false
     rel_x = arm * (-0.95 if rnd else 0.45)
-    ump_a.position.x = -signf(rel_x) * 0.6
+    ump_a.position.x = -signf(rel_x) * 0.35
     run_end = Vector3(rel_x, 0.0, -9.35)
     run_start = Vector3(rel_x, 0.0, -9.35 - _run_len())
     bowler_a.rate = 0.0
@@ -900,13 +912,15 @@ func _prepare_bowler_actor() -> void:
     bowler_a.set_hand(oside, "hand_relaxed")
     _clip(bowler_a, ["bowl_idle_mark", "general_idle"], true)
     _put_nonstriker(rel_x)
-    ump_a.position = Vector3(-signf(rel_x) * 0.6, 0.0, -12.1)
+    ump_a.position = Vector3(-signf(rel_x) * 0.35, 0.0, -11.5)
     line_node.position = Vector3(rel_x, 0.03, -19.0)
     line_node.visible = true
 
 
 func _next_ball_ready() -> void:
     st = St.WAIT
+    stad.reset_stumps()
+    _place_field()
     land_ring.visible = false
     ball_node.visible = false
     ball_shadow.visible = false
@@ -965,8 +979,18 @@ func _on_pointer(kind: String, pos: Vector2) -> void:
             _move_marker_to(pos)
         return
     if bat_side == "user" and (st == St.FLIGHT) and not Settings.pro_controls:
+        # normal mode: tap = the batter picks the shot, swipe = hit it in the direction you swipe on the screen
         if kind == "press":
+            swipe_start = pos
+            swipe_on = true
+        elif kind == "drag" and swipe_on and pos.distance_to(swipe_start) > 60.0:
+            swipe_on = false
+            _on_hit_pressed(_swipe_rel(pos - swipe_start))
+        elif kind == "release" and swipe_on:
+            swipe_on = false
             _on_hit_pressed()
+    elif kind == "release":
+        swipe_on = false
 
 
 func _screen_to_ground(pos: Vector2) -> Variant:
@@ -1042,6 +1066,7 @@ func _open_field_editor() -> void:
     var side := VBoxContainer.new()
     side.add_theme_constant_override("separation", 8)
     hb.add_child(side)
+    side.add_child(UI.button("Recommended", _fe_preset.bind(_auto_preset()), 260.0, 50.0))
     side.add_child(UI.button("Attacking", _fe_preset.bind("attacking"), 260.0, 50.0))
     side.add_child(UI.button("Balanced", _fe_preset.bind("balanced"), 260.0, 50.0))
     side.add_child(UI.button("Defensive", _fe_preset.bind("defensive"), 260.0, 50.0))
@@ -1055,8 +1080,12 @@ func _open_field_editor() -> void:
 
 func _fe_preset(nm: String) -> void:
     var out: Array = []
+    var kz: float = _keeper_z()
     for v in _preset_spots(nm):
-        out.append(Vector3(v.x * off_sign, 0.0, v.z))
+        var p := Vector3(v.x * off_sign, 0.0, v.z)
+        if p.z > 10.6 and p.z < 16.0 and absf(p.x) < 6.0:
+            p.z = kz + 0.7
+        out.append(p)
     fe_map.spots = out
     fe_map.queue_redraw()
     _fe_changed()
@@ -1189,11 +1218,6 @@ func _make_ball(bowler: Dictionary, speed: float, target: Vector3, swing: int, s
 
 
 func _update_preview() -> void:
-    preview_mesh.clear_surfaces()
-    return
-
-
-func _update_preview_unused() -> void:
     if bowl_side != "user" or st != St.WAIT or cur_bowler.is_empty():
         return
     var rnd: bool = mui.get_round()
@@ -1205,20 +1229,7 @@ func _update_preview_unused() -> void:
         _prepare_bowler_actor()
     marker.position = marker_pos
     marker_label.text = _length_name(marker_pos.z)
-    var sp: float = mui.get_pace_preview_ms()
-    var d: Dictionary = _make_ball(cur_bowler, sp, marker_pos, mui.get_swing(), mui.get_spin(), mui.get_swing() == 1 and bool(info["spin"]), rnd, true)
-    var bb = d["ball"]
     preview_mesh.clear_surfaces()
-    preview_mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
-    var n: int = 0
-    var done: bool = false
-    while n < 200 and bb.p.z < BAT_Z:
-        preview_mesh.surface_add_vertex(bb.p + Vector3(0, 0.02, 0))
-        for k in 4:
-            bb.step(1.0 / 120.0)
-        n += 1
-    preview_mesh.surface_add_vertex(bb.p)
-    preview_mesh.surface_end()
 
 
 func _on_bowl_pressed() -> void:
@@ -1268,13 +1279,13 @@ func _bot_bowl_plan() -> void:
 
 
 func _start_delivery() -> void:
-    _keeper_stand()
+    _place_field()
     var info: Dictionary = _bowl_info()
     var rnd: bool = bool(plan["round"])
     rel_x = float(info["arm"]) * (-0.95 if rnd else 0.45)
     run_end = Vector3(rel_x, 0.0, -9.35)
     run_start = Vector3(rel_x, 0.0, -9.35 - _run_len())
-    ump_a.position = Vector3(-signf(rel_x) * 0.6, 0.0, -12.1)
+    ump_a.position = Vector3(-signf(rel_x) * 0.35, 0.0, -11.5)
     _put_nonstriker(rel_x)
     line_node.position = Vector3(rel_x, 0.03, -19.0)
     var d: Dictionary = _make_ball(cur_bowler, float(plan["speed"]), plan["target"], int(plan["swing"]), float(plan["spin"]), bool(plan["variation"]), rnd, false)
@@ -1412,7 +1423,16 @@ func _auto_rel() -> float:
     return rel
 
 
-func _on_hit_pressed() -> void:
+func _swipe_rel(v: Vector2) -> float:
+    # v is the swipe on the screen (y grows downwards). Convert to the direction on the ground as the camera sees it.
+    var cb: Basis = cam.global_transform.basis
+    var right := Vector3(cb.x.x, 0.0, cb.x.z).normalized()
+    var fwd := Vector3(-cb.z.x, 0.0, -cb.z.z).normalized()
+    var dirw: Vector3 = (right * v.x + fwd * (-v.y)).normalized()
+    return rad_to_deg(atan2(dirw.x, -dirw.z)) * off_sign
+
+
+func _on_hit_pressed(forced_rel: float = 999.0) -> void:
     if bat_side != "user" or st != St.FLIGHT or swung:
         return
     var loft: bool = mui.get_loft()
@@ -1421,7 +1441,7 @@ func _on_hit_pressed() -> void:
     var rel: float = 0.0
     if not Settings.pro_controls:
         # simple mode: the shot goes where the ball is pitched, LOFT only lifts it
-        rel = _auto_rel()
+        rel = _auto_rel() if forced_rel > 900.0 else forced_rel
         power = 0.9 if loft else 0.62
     else:
         var v: Vector2 = mui.get_dir()
@@ -2397,7 +2417,7 @@ func _handle_wicket() -> void:
     var start := Vector3(-14.0, 0.0, 6.0)
     _place(new_a, start, Vector3(1.0, 0.0, -0.1))
     _clip(new_a, ["general_jog", "general_walk"], true)
-    walk_anim = {"t": 0.0, "dur": 5.5, "out": out_a, "new": new_a, "out_from": Vector3(0.0, 0.0, 9.35), "out_to": Vector3(-8.0, 0.0, 7.0),
+    walk_anim = {"t": 0.0, "dur": 3.8, "out": out_a, "new": new_a, "out_from": Vector3(0.0, 0.0, 9.35), "out_to": Vector3(-8.0, 0.0, 7.0),
         "new_from": start, "new_to": Vector3(-0.5 * (-1.0 if order[nxt]["left"] else 1.0), 0.0, 9.35)}
     _put_nonstriker(rel_x)
     mui.set_msg("Next batter: %s" % order[nxt]["name"])
@@ -2433,8 +2453,7 @@ func _refresh_pavilion() -> void:
         var a = _actor_of(bat_side, order[nx])
         a.remove_gear()
         _bat_gear(a)
-        _place(a, stad.ready_spot, Vector3(1.0, 0.0, 0.0))
-        _clip(a, ["bat_stance_idle", "general_idle"], true)
+        a.visible = false
 
 
 func _check_end_conditions() -> void:
