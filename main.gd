@@ -41,6 +41,7 @@ func _ready() -> void:
     screens.theme = theme_script.make_theme()
     layer.add_child(screens)
     screens.start_match.connect(_on_start_match)
+    screens.resume_match.connect(_on_resume_match)
     screens.settings_applied.connect(_apply_graphics)
     screens.settings_closed.connect(_on_settings_closed)
     Settings.settings_changed.connect(_apply_graphics)
@@ -86,6 +87,25 @@ func _on_start_match(cfg: Dictionary) -> void:
     game.exit_to_menu.connect(_on_exit_match)
     game.settings_requested.connect(_on_game_settings)
     game.start(cfg)
+
+
+func _on_resume_match() -> void:
+    var f := FileAccess.open("user://match_save.dat", FileAccess.READ)
+    if f == null:
+        return
+    var sv = f.get_var(false)
+    f.close()
+    if typeof(sv) != TYPE_DICTIONARY or not sv.has("cfg") or not sv.has("inn"):
+        return
+    Sfx.play("menu_whoosh")
+    bg.visible = false
+    screens.visible = false
+    var gs = load("res://game.gd")
+    game = gs.new()
+    add_child(game)
+    game.exit_to_menu.connect(_on_exit_match)
+    game.settings_requested.connect(_on_game_settings)
+    game.start(sv["cfg"], sv)
 
 
 func _on_game_settings() -> void:

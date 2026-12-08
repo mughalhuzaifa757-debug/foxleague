@@ -11,6 +11,7 @@ const UI := preload("res://ui_kit.gd")
 const ScorecardS := preload("res://scorecard.gd")
 const SummaryS := preload("res://summary.gd")
 const FieldMapS := preload("res://field_map.gd")
+const PitchMiniS := preload("res://pitch_mini.gd")
 
 const STUMP_Z := 10.06
 const BOWL_Z := -10.06
@@ -101,6 +102,7 @@ var result_timer: float = 0.0
 var result_data: Dictionary = {}
 var run_anim: Dictionary = {}
 var walk_anim: Dictionary = {}
+var ball_settled: bool = true
 var throw_anim: Dictionary = {}
 var run_ph: Dictionary = {}
 var swipe_start: Vector2 = Vector2.ZERO
@@ -116,6 +118,7 @@ var sc_view: Control = null
 var sum_view: Control = null
 var result_text: String = ""
 var radar: Control = null
+var pmini: Control = null
 var field_custom: Array = []
 var field_overlay: Control = null
 var fe_map: Control = null
@@ -127,6 +130,7 @@ var left_alone: bool = false
 var advance_on: bool = false
 var shot_mod: float = 1.0
 var x_at_bat: float = 0.0
+var y_at_bat: float = 0.0
 var break_text: String = ""
 var done_head: String = ""
 var done_body: String = ""
@@ -136,9 +140,75 @@ func _exit_tree() -> void:
     Sfx.crowd_stop()
 
 
+const SAVE_PATH := "user://match_save.dat"
+
+
+func _notification(what: int) -> void:
+    # leaving the app (home button, switching apps): freeze the match so nothing runs behind the person's back
+    if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+        if st != St.LOADING and st != St.DONE and not get_tree().paused and mui != null and not mui.ask_panel.visible:
+            _on_pause()
+
+
+func _save_match(phase: String = "ball") -> void:
+    if inn.is_empty() or st == St.DONE or st == St.LOADING:
+        return
+    var d: Dictionary = {"v": 1, "phase": phase, "cfg": cfg, "inn": inn, "innings_done": innings_done, "inn_no": inn_no,
+        "bat_side": bat_side, "bowl_side": bowl_side, "cur_bowler": cur_bowler, "last_bowler_name": last_bowler_name,
+        "free_hit": free_hit, "field_custom": field_custom, "break_text": break_text}
+    var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+    if f == null:
+        return
+    f.store_var(d, false)
+    f.close()
+
+
+func _clear_save() -> void:
+    if FileAccess.file_exists(SAVE_PATH):
+        DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+
+
+func _resume_match(sv: Dictionary) -> void:
+    inn = sv["inn"]
+    innings_done = sv["innings_done"]
+    inn_no = int(sv["inn_no"])
+    bat_side = String(sv["bat_side"])
+    bowl_side = String(sv["bowl_side"])
+    cur_bowler = sv.get("cur_bowler", {})
+    last_bowler_name = String(sv.get("last_bowler_name", ""))
+    free_hit = bool(sv.get("free_hit", false))
+    field_custom = sv.get("field_custom", [])
+    break_text = String(sv.get("break_text", ""))
+    for a in all_actors:
+        a.visible = false
+    stad.reset_stumps()
+    _setup_bat_side()
+    _setup_field_side()
+    _setup_umpires()
+    var order: Array = teams[bat_side]["order"]
+    for i in 11:
+        if String(inn["stats"][i]["out"]) != "":
+            _actor_of(bat_side, order[i]).visible = false
+    ball_node.visible = false
+    ball_shadow.visible = false
+    stad.set_progress(float(inn["balls"]) / float(total_overs * 6))
+    st = St.WAIT
+    _update_hud()
+    if String(sv.get("phase", "ball")) == "break":
+        _ask_break()
+        return
+    mui.set_msg("Match resumed", "%s %d/%d" % [inn["code"], int(inn["runs"]), int(inn["wkts"])])
+    await get_tree().create_timer(1.4, false).timeout
+    mui.set_msg("")
+    if cur_bowler.is_empty():
+        _choose_bowler()
+    else:
+        _set_bowler(cur_bowler)
+
+
 # ================================================================== setup
 
-func start(config: Dictionary) -> void:
+func start(config: Dictionary, saved: Dictionary = {}) -> void:
     cfg = config
     total_overs = int(cfg["overs"])
     layer = CanvasLayer.new()
@@ -168,6 +238,9 @@ func start(config: Dictionary) -> void:
     radar.visible = false
     radar.mouse_filter = Control.MOUSE_FILTER_IGNORE
     layer.add_child(radar)
+    pmini = PitchMiniS.new()
+    pmini.visible = false
+    layer.add_child(pmini)
     await get_tree().process_frame
     mui.set_msg("Preparing the stadium...")
     await get_tree().process_frame
@@ -183,7 +256,10 @@ func start(config: Dictionary) -> void:
     await _build_actors()
     mui.set_msg("")
     Sfx.crowd_start()
-    _begin_toss()
+    if saved.is_empty():
+        _begin_toss()
+    else:
+        _resume_match(saved)
 
 
 func _build_teams() -> void:
@@ -919,6 +995,7 @@ func _prepare_bowler_actor() -> void:
 
 func _next_ball_ready() -> void:
     st = St.WAIT
+    _save_match()
     stad.reset_stumps()
     _place_field()
     land_ring.visible = false
@@ -1063,6 +1140,7 @@ func _open_field_editor() -> void:
     fe_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
     fe_map.team_col = teams[bowl_side]["c1"]
     fe_map.spots = _field_spots()
+    fe_map.off_sign = off_sign
     hb.add_child(fe_map)
     var side := VBoxContainer.new()
     side.add_theme_constant_override("separation", 8)
@@ -1071,7 +1149,7 @@ func _open_field_editor() -> void:
     side.add_child(UI.button("Attacking", _fe_preset.bind("attacking"), 260.0, 50.0))
     side.add_child(UI.button("Balanced", _fe_preset.bind("balanced"), 260.0, 50.0))
     side.add_child(UI.button("Defensive", _fe_preset.bind("defensive"), 260.0, 50.0))
-    fe_msg = UI.wrap_label("", 19, 260.0)
+    fe_msg = UI.wrap_label("", 17, 260.0)
     side.add_child(fe_msg)
     side.add_child(UI.button("Done", _fe_done, 260.0, 56.0))
     side.add_child(UI.button("Cancel", _fe_close, 260.0, 50.0))
@@ -1092,18 +1170,33 @@ func _fe_preset(nm: String) -> void:
     _fe_changed()
 
 
+func _fe_problems() -> Array:
+    return fe_map.evaluate(_max_outside())
+
+
 func _fe_changed() -> void:
-    var n: int = fe_map.outside_count()
+    var probs: Array = _fe_problems()
     var lim: int = _max_outside()
-    var txt: String = "Outside the 30-yard circle: %d (allowed: %d)" % [n, lim]
+    var n: int = fe_map.outside_count()
+    var txt: String = "Outside the circle: %d (allowed %d)" % [n, lim]
     if lim == 2:
-        txt += "\nPowerplay: only 2 fielders may stand outside the circle."
+        txt += "\nPowerplay: max 2 outside."
+    if probs.is_empty():
+        fe_msg.add_theme_color_override("font_color", Color(0.7, 1.0, 0.7))
+        txt += "\nField is legal."
+    else:
+        fe_msg.add_theme_color_override("font_color", Color(1.0, 0.45, 0.4))
+        txt += "\n" + "\n".join(probs)
     fe_msg.text = txt
+    fe_map.queue_redraw()
 
 
 func _fe_done() -> void:
-    if fe_map.outside_count() > _max_outside():
-        fe_msg.text = "Too many fielders outside the circle. Only %d are allowed right now." % _max_outside()
+    var probs: Array = _fe_problems()
+    if not probs.is_empty():
+        fe_msg.add_theme_color_override("font_color", Color(1.0, 0.45, 0.4))
+        fe_msg.text = "Can't save this field:\n" + "\n".join(probs)
+        fe_map.queue_redraw()
         return
     field_custom = []
     for v in fe_map.spots:
@@ -1144,6 +1237,56 @@ func _update_radar(delta: float) -> void:
     radar.scale = Vector2(rs, rs)
     radar.position = Vector2(14.0, 58.0) * rs
     radar.queue_redraw()
+
+
+func _update_pitch_mini() -> void:
+    if pmini == null:
+        return
+    var on: bool = bat_side == "user" and batter_a != null and nonstriker_a != null and (st == St.PLAY or st == St.RESULT) and (not run_ph.is_empty() or st == St.PLAY) and field_overlay == null
+    pmini.visible = on
+    if not on:
+        return
+    var rs: float = UI.ui_scale(get_viewport().get_visible_rect().size)
+    pmini.scale = Vector2(rs, rs)
+    pmini.position = Vector2(172.0, 58.0) * rs
+    pmini.striker_z = batter_a.position.z
+    pmini.non_z = nonstriker_a.position.z
+    pmini.ball_vis = false
+    if not throw_anim.is_empty() and float(throw_anim["t"]) >= 0.0 and ball_node.visible:
+        pmini.ball_vis = true
+        pmini.ball_z = ball_node.position.z
+    elif st == St.PLAY:
+        pmini.ball_vis = true
+        pmini.ball_z = ball.p.z
+    var txt: String = ""
+    var col := Color(1, 1, 1)
+    if st == St.PLAY and run_ph.is_empty():
+        txt = "Ball in play"
+    elif not run_ph.is_empty():
+        var left: float = float(run_ph["deadline"]) - float(run_ph["t"])
+        var mode: String = String(run_ph["mode"])
+        if left > 100.0:
+            txt = "Ball in play - run?"
+            col = Color(0.8, 0.9, 1.0)
+        elif mode == "idle":
+            if left > RUN_LEG + 0.35:
+                txt = "Another run: SAFE"
+                col = Color(0.3, 1.0, 0.4)
+            elif left > RUN_LEG - 0.2:
+                txt = "Another run: RISKY"
+                col = Color(1.0, 0.75, 0.1)
+            else:
+                txt = "Another run: NO!"
+                col = Color(1.0, 0.3, 0.3)
+        elif mode == "run":
+            txt = "Running..."
+            col = Color(0.8, 0.9, 1.0)
+        else:
+            txt = "Turning back"
+            col = Color(1.0, 0.75, 0.1)
+    pmini.status = txt
+    pmini.status_col = col
+    pmini.queue_redraw()
 
 
 func _length_name(z: float) -> String:
@@ -1271,6 +1414,10 @@ func _bot_bowl_plan() -> void:
     var sx: float = lerpf(0.34, 0.07, skill) * (1.0 + maxf(speed - 30.0, 0.0) / 30.0)
     var sz: float = lerpf(0.9, 0.25, skill)
     var tgt := Vector3(clampf(lx + randfn(0.0, sx * 0.7), -0.8, 0.8), 0.03, clampf(lz + randfn(0.0, sz), -5.0, 9.6))
+    if randf() < 0.05:
+        # an occasional wayward delivery: beyond the wide line
+        tgt.x = (1.0 if randf() < 0.5 else -1.0) * randf_range(1.15, 1.6)
+        tgt.z = clampf(tgt.z, -5.0, 8.0)
     var sw: int = [-1, 0, 1].pick_random()
     var rnd: bool = randf() < 0.12
     plan = {"speed": speed, "target": tgt, "swing": sw, "spin": randf_range(0.45, 1.0), "round": rnd,
@@ -1280,6 +1427,8 @@ func _bot_bowl_plan() -> void:
 
 
 func _start_delivery() -> void:
+    _walk_finish()
+    ball_settled = false
     _place_field()
     var info: Dictionary = _bowl_info()
     var rnd: bool = bool(plan["round"])
@@ -1684,6 +1833,11 @@ func _apply_shot_at_contact() -> void:
     mui.set_msg(label)
     mui.set_speed("")
     _start_chase()
+    if bat_side == "user":
+        # the RUN button is available the instant the ball leaves the bat (edges included)
+        mui.show_bat_controls(false, false)
+        mui.show_run_controls(true, false)
+        mui.set_hint("Tap RUN to go as soon as it is safe. The small pitch shows both batters.")
     var kk: Node3D = keeper_a
     if edge:
         _clip(kk, ["keeper_take_ball_chest"], false)
@@ -1757,6 +1911,7 @@ func _process(delta: float) -> void:
             a.tick(delta)
     _update_camera(delta)
     _update_radar(delta)
+    _update_pitch_mini()
     if stad != null:
         stad.process_frame(delta, cam.position)
     _monitor_fps(delta)
@@ -1884,6 +2039,7 @@ func swung_hit() -> bool:
 
 func _ball_passes_batter() -> void:
     x_at_bat = ball.p.x
+    y_at_bat = ball.p.y
     if not swung:
         # the batter did not play: maybe a leave
         _clip(batter_a, ["bat_leave_alone"], false, 1.0, 0.0, 0.1)
@@ -1899,7 +2055,10 @@ func _keeper_takes() -> void:
         _clip(keeper_a, ["keeper_dive_catch_right" if kdx > 0.0 else "keeper_dive_catch_left"], false)
     else:
         _clip(keeper_a, [info[0] if ball.p.y > 0.6 else info[1]], false)
-    var wide: bool = absf(x_at_bat) > 0.95 and (not swung or left_alone)
+    # ICC: a ball is wide only when it passes beyond the wide line in front of the batter (or well above head height) and is not played.
+    # A delivery pitched behind the batter's crease is never judged as a wide.
+    var aimed_behind: bool = plan.has("target") and (plan["target"] as Vector3).z > 8.8
+    var wide: bool = (absf(x_at_bat) > 0.95 or y_at_bat > 2.3) and (not swung or left_alone) and not aimed_behind
     if advance_on and bat_side == "user" and not wide and not no_ball and absf(x_at_bat) < 0.8 and keeper_a.position.z < 12.5:
         var stump_p: float = 0.55 if bool(delivery_info.get("spin", false)) else 0.22
         if randf() < stump_p:
@@ -1915,6 +2074,10 @@ func _keeper_takes() -> void:
 
 func _play_step(delta: float) -> void:
     _sub_step_ball(delta)
+    if not run_ph.is_empty():
+        _run_phase_step(delta)
+        if st != St.PLAY:
+            return
     hit_time += delta
     _move_fielders(delta)
     var gp := Vector2(ball.p.x, ball.p.z)
@@ -1994,7 +2157,16 @@ func _move_fielders(delta: float) -> void:
         chase_target = Vector3(ball.p.x, 0.0, ball.p.z)
 
 
+func _clear_early_run() -> void:
+    if run_ph.is_empty():
+        return
+    run_ph = {}
+    throw_anim = {}
+    mui.show_run_controls(false, false)
+
+
 func _catch(f: Node3D) -> void:
+    _clear_early_run()
     st = St.RESULT
     Sfx.play("ball_into_fielder_hands")
     ball_node.visible = false
@@ -2033,20 +2205,72 @@ func _fielded(f: Node3D) -> void:
     _finish_ball({"runs": r, "text": txt, "legal": true, "fielded_by": f})
 
 # ------------------------------------------------------------------ interactive running (user batting)
-func _begin_run_phase(f: Node3D, d: float) -> void:
+func _throw_end() -> String:
+    # which end the fielder throws to: the end the batters are running towards (keeper end when they stand still)
+    if run_ph.is_empty():
+        return "k"
+    var m: String = String(run_ph["mode"])
+    var e: Array = _ends()
+    if m == "run":
+        return "b" if float(e[1]) < 0.0 else "k"
+    if m == "back":
+        return "b" if float(e[0]) < 0.0 else "k"
+    return "k"
+
+
+func _end_pos(end: String) -> Vector3:
+    if end == "b":
+        return Vector3(0.2, 1.0, -10.2)
+    return Vector3(keeper_a.position.x, 1.0, keeper_a.position.z)
+
+
+func _begin_run_phase(f: Node3D, _d: float) -> void:
     f.position = Vector3(ball.p.x, 0.0, ball.p.z)
     _clip(f, ["field_pickup_ground_two_hands", "field_pickup_ground_one_hand"], false, 1.0, 0.0, 0.1)
-    var tdur: float = clampf(d / 26.0 + 0.4, 0.4, 2.5)
-    throw_anim = {"from": ball.p, "t": -0.3, "dur": tdur, "fielder": f}
-    # the batters had a head start while the ball was travelling
-    run_ph = {"t": 0.0, "deadline": tdur + 0.3 + 1.3, "legs": 0, "mode": "idle", "x": 0.0, "queued": false, "fielder": f}
-    mui.show_bat_controls(false, false)
-    mui.show_run_controls(true, false)
-    mui.set_msg("RUN?")
-    mui.set_hint("Watch the ball on the field map. Tap RUN to go, CANCEL RUN to turn back.")
+    var early: bool = not run_ph.is_empty()
+    var end: String = _throw_end()
+    var dest: Vector3 = _end_pos(end)
+    var dd: float = Vector2(f.position.x - dest.x, f.position.z - dest.z).length()
+    var tdur: float = clampf(dd / 26.0 + 0.4, 0.4, 2.5)
+    throw_anim = {"from": ball.p, "t": -0.3, "dur": tdur, "fielder": f, "end": end}
+    if early:
+        # the batters are already running: they only get what is left of the throw
+        run_ph["fielder"] = f
+        run_ph["deadline"] = float(run_ph["t"]) + tdur + 0.3 + 0.55
+    else:
+        # the batters had a head start while the ball was travelling
+        run_ph = {"t": 0.0, "deadline": tdur + 0.3 + 1.3, "legs": 0, "mode": "idle", "x": 0.0, "queued": false, "fielder": f}
+        mui.show_bat_controls(false, false)
+        mui.show_run_controls(true, false)
+        mui.set_msg("RUN?")
+        mui.set_hint("Watch the pitch map. Tap RUN to go, CANCEL RUN to turn back.")
+
+
+func _retarget_throw() -> void:
+    # the batters changed their mind: the fielder throws to the other end
+    if throw_anim.is_empty() or run_ph.is_empty():
+        return
+    var want: String = _throw_end()
+    if want == String(throw_anim.get("end", "k")):
+        return
+    var fr: Vector3 = throw_anim["from"]
+    if float(throw_anim["t"]) > 0.0:
+        fr = ball_node.position
+    var dest: Vector3 = _end_pos(want)
+    var dur: float = clampf(fr.distance_to(dest) / 26.0 + 0.15, 0.3, 2.2)
+    throw_anim["from"] = fr
+    throw_anim["t"] = 0.0
+    throw_anim["dur"] = dur
+    throw_anim["end"] = want
+    run_ph["deadline"] = float(run_ph["t"]) + dur + 0.35
 
 
 func _on_run_pressed() -> void:
+    if run_ph.is_empty() and st == St.PLAY and bat_side == "user":
+        # running straight after contact, before anyone has the ball
+        run_ph = {"t": 0.0, "deadline": 999.0, "legs": 0, "mode": "idle", "x": 0.0, "queued": false, "fielder": null}
+        _start_leg()
+        return
     if run_ph.is_empty() or float(run_ph["t"]) >= float(run_ph["deadline"]):
         return
     var mode: String = String(run_ph["mode"])
@@ -2061,6 +2285,7 @@ func _on_cancel_run() -> void:
         return
     run_ph["mode"] = "back"
     run_ph["queued"] = false
+    _retarget_throw()
     mui.show_run_controls(false, false)
     mui.set_msg("Turning back!")
     _run_face(true)
@@ -2086,6 +2311,7 @@ func _start_leg() -> void:
     run_ph["mode"] = "run"
     run_ph["queued"] = false
     run_ph["x"] = 0.0
+    _retarget_throw()
     _clip(batter_a, ["bat_run_between_wickets_v2", "bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
     _clip(nonstriker_a, ["bat_run_between_wickets_v2", "bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
     _run_face(false)
@@ -2177,6 +2403,7 @@ func _end_run_phase(out: bool) -> void:
 
 
 func _boundary(r: int) -> void:
+    _clear_early_run()
     st = St.RESULT
     ball_node.visible = false
     ball_shadow.visible = false
@@ -2205,6 +2432,9 @@ func _wicket(kind: String, by: String = "", runs_before: int = 0) -> void:
     st = St.RESULT
     var out_text: String = ""
     var bn: String = String(cur_bowler["name"])
+    if no_ball and kind != "runout":
+        _finish_ball({"runs": 0, "noball": true, "text": "NO BALL - not out!", "legal": false})
+        return
     if free_hit and kind != "runout":
         _finish_ball({"runs": 0, "text": "Free hit - not out!", "legal": true})
         return
@@ -2244,6 +2474,7 @@ func _finish_ball(r: Dictionary) -> void:
         inn["extras"] = int(inn["extras"]) + 1
         bs["r"] = int(bs["r"]) + 1
         inn["over_log"].append("Wd")
+        inn["over_runs"] = int(inn["over_runs"]) + 1
         _clip(ump_a, ["umpire_signal_wide"], false)
     elif bool(r.get("noball", false)):
         inn["runs"] = int(inn["runs"]) + 1
@@ -2252,15 +2483,24 @@ func _finish_ball(r: Dictionary) -> void:
         inn["over_log"].append("Nb")
         _clip(ump_a, ["umpire_signal_no_ball"], false)
         free_hit = true
+        inn["over_runs"] = int(inn["over_runs"]) + 1
         msg = "NO BALL - free hit next!"
     else:
-        if free_hit:
+        var nb_play: bool = no_ball
+        if nb_play:
+            # a no ball that was played: the runs count, plus one extra, and the next ball is a free hit
+            inn["runs"] = int(inn["runs"]) + 1
+            inn["extras"] = int(inn["extras"]) + 1
+            bs["r"] = int(bs["r"]) + 1
+            inn["over_runs"] = int(inn["over_runs"]) + 1
+            _clip(ump_a, ["umpire_signal_no_ball"], false)
+            free_hit = true
+            msg = "NO BALL! " + msg
+        else:
             free_hit = false
-        if no_ball and not bool(r.get("wicket", false)):
-            pass
-        inn["balls"] = int(inn["balls"]) + 1
-        inn["legal_in_over"] = int(inn["legal_in_over"]) + 1
-        bs["b"] = int(bs["b"]) + 1
+            inn["balls"] = int(inn["balls"]) + 1
+            inn["legal_in_over"] = int(inn["legal_in_over"]) + 1
+            bs["b"] = int(bs["b"]) + 1
         ss["balls"] = int(ss["balls"]) + 1
         if is_w:
             inn["wkts"] = int(inn["wkts"]) + 1
@@ -2317,14 +2557,20 @@ func _result_step(delta: float) -> void:
         throw_anim["t"] = float(throw_anim["t"]) + delta
         var f: float = clampf(float(throw_anim["t"]) / float(throw_anim["dur"]), 0.0, 1.0)
         var from: Vector3 = throw_anim["from"]
-        var to: Vector3 = Vector3(keeper_a.position.x, 1.0, keeper_a.position.z)
+        var to: Vector3 = _end_pos(String(throw_anim.get("end", "k")))
         ball_node.visible = true
         ball_node.position = from.lerp(to, f) + Vector3(0.0, sin(f * PI) * 2.0, 0.0)
         ball_shadow.visible = false
         if f >= 1.0:
+            var at_bowler_end: bool = String(throw_anim.get("end", "k")) == "b"
             throw_anim = {}
             ball_node.visible = false
-            _clip(keeper_a, ["keeper_take_ball_chest"], false)
+            if at_bowler_end:
+                bowler_a.position = Vector3(0.6, 0.0, -10.9)
+                bowler_a.face_dir(Vector3(0.0, 0.0, -1.0))
+                _clip(bowler_a, ["field_catch_waist"], false)
+            else:
+                _clip(keeper_a, ["keeper_take_ball_chest"], false)
     if not run_ph.is_empty():
         _run_phase_step(delta)
         return
@@ -2355,6 +2601,9 @@ func _result_step(delta: float) -> void:
 
 
 func _after_ball() -> void:
+    if ball_settled:
+        return
+    ball_settled = true
     var r: Dictionary = result_data
     var runs: int = int(r.get("runs", 0))
     var legal: bool = bool(r.get("legal", true))
@@ -2373,7 +2622,7 @@ func _after_ball() -> void:
         _handle_wicket()
         return
     # strike change on odd runs
-    if runs % 2 == 1 and legal:
+    if runs % 2 == 1:
         _swap_strike()
     else:
         _fix_positions()
@@ -2394,6 +2643,7 @@ func _fix_positions() -> void:
 
 
 func _handle_wicket() -> void:
+    _walk_finish()
     if int(inn["wkts"]) >= 10:
         _innings_end()
         return
@@ -2422,6 +2672,7 @@ func _handle_wicket() -> void:
         "new_from": start, "new_to": Vector3(-0.5 * (-1.0 if order[nxt]["left"] else 1.0), 0.0, 9.35)}
     _put_nonstriker(rel_x)
     mui.set_msg("Next batter: %s" % order[nxt]["name"])
+    _update_hud()
 
 
 func _walk_step(delta: float) -> void:
@@ -2437,14 +2688,21 @@ func _walk_step(delta: float) -> void:
     n.position = nfr.lerp(nto, f)
     n.face_dir((nto - nfr).normalized())
     if f >= 1.0:
-        o.visible = false
-        walk_anim = {}
-        mui.set_msg("")
-        # the batter who was next (ready spot) is now in: the new "next" batter steps to the ready spot
-        _refresh_pavilion()
-        _put_batter()
-        _fix_positions()
+        _walk_finish()
         _check_end_conditions()
+
+
+func _walk_finish() -> void:
+    if walk_anim.is_empty():
+        return
+    var o: Node3D = walk_anim["out"]
+    o.visible = false
+    walk_anim = {}
+    mui.set_msg("")
+    # the batter who was next (ready spot) is now in: the new "next" batter steps to the ready spot
+    _refresh_pavilion()
+    _put_batter()
+    _fix_positions()
 
 
 func _refresh_pavilion() -> void:
@@ -2499,6 +2757,7 @@ func _innings_end() -> void:
     var summary: String = "%s: %d/%d in %s overs" % [inn["team"], int(inn["runs"]), int(inn["wkts"]), _overs_text(int(inn["balls"]))]
     if inn_no == 1:
         break_text = "%s\n\n%s need %d runs to win." % [summary, teams[bowl_side]["name"], int(inn["runs"]) + 1]
+        _save_match("break")
         _ask_break()
     else:
         _match_over()
@@ -2506,6 +2765,7 @@ func _innings_end() -> void:
 
 func _match_over() -> void:
     st = St.DONE
+    _clear_save()
     var a: Dictionary = innings_done[0]
     var b: Dictionary = innings_done[1]
     var txt: String = ""

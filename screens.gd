@@ -2,10 +2,12 @@ extends Control
 ## Menus: main menu, team select (scroll and pick), line-up, match setup, settings.
 
 signal start_match(cfg)
+signal resume_match
 signal settings_applied
 
 const UI := preload("res://ui_kit.gd")
 
+var btn_resume: Button = null
 var cfg: Dictionary = {}
 var panels: Dictionary = {}
 var team_step: int = 0
@@ -59,6 +61,8 @@ func _ready() -> void:
 
 
 func show_panel(name: String) -> void:
+    if name == "menu" and btn_resume != null:
+        btn_resume.visible = FileAccess.file_exists("user://match_save.dat")
     for k in panels.keys():
         panels[k].visible = (k == name)
     if name == "settings":
@@ -91,6 +95,9 @@ func _build_menu() -> void:
     box.add_child(UI.label("Build 2 - full T20 match", 22))
     lbl_bench = UI.wrap_label("", 20, 540.0)
     box.add_child(lbl_bench)
+    btn_resume = UI.button("Resume match", func(): resume_match.emit(), 540.0, 66.0)
+    btn_resume.visible = false
+    box.add_child(btn_resume)
     box.add_child(UI.button("Play match", _on_play, 540.0, 66.0))
     box.add_child(UI.button("Settings", _on_settings_from_menu, 540.0, 66.0))
     if not Assets.ok:
