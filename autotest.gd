@@ -59,6 +59,7 @@ func run_full() -> void:
     var swings: int = 0
     var bowled: int = 0
     var got_bat_shot: bool = false
+    var got_mini: bool = false
     var got_bowl_shot: bool = false
     while Time.get_ticks_msec() - t0 < 6000000:
         await wait_real(0.25)
@@ -68,6 +69,12 @@ func run_full() -> void:
         var mui: Control = game.mui
         if mui == null:
             continue
+        if game.st == game.St.PLAY and game.bat_side == "user" and game.run_ph.is_empty() and randf() < 0.25:
+            game._on_run_pressed()
+            print("[FULL] EARLY RUN pressed in play")
+        if not game.run_ph.is_empty() and not got_mini:
+            got_mini = true
+            await shot("run_mini")
         if not game.run_ph.is_empty():
             var rm: String = String(game.run_ph["mode"])
             if rm == "idle" and int(game.run_ph["legs"]) < 2 and randf() < 0.7:

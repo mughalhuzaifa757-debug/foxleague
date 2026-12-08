@@ -119,7 +119,7 @@ func _draw() -> void:
         var lx1: float = to_screen(Vector3(0.0, 0.0, 9.35)).x
         var lc := Color(1.0, 0.25, 0.2, 1.0) if leg_bad else Color(1.0, 0.6, 0.3, 0.55)
         draw_line(Vector2(lx0, ly), Vector2(lx1, ly), lc, 3.0 if leg_bad else 1.5)
-        draw_string(ThemeDB.fallback_font, Vector2(minf(lx0, lx1) + 6.0, ly + 16.0), "leg side: max 2 behind", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, lc)
+        draw_string(ThemeDB.fallback_font, Vector2(maxf(lx0, lx1) - 130.0, ly - 5.0), "leg side: max 2 behind", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, lc)
     var dots: Array = spots if editable else live
     for i in dots.size():
         var p: Vector2 = to_screen(dots[i])

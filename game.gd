@@ -2986,6 +2986,12 @@ func _update_hud() -> void:
         var s: Dictionary = inn["stats"][k]
         var star: String = "> " if k == int(inn["striker"]) else "  "
         lst.append([star + _short(String(order[k]["name"])), int(s["runs"]), int(s["balls"])])
+    if lst.size() == 2 and String(order[ia]["name"]).split(" ")[-1] == String(order[ib]["name"]).split(" ")[-1]:
+        # two batters share a surname: show the first initial so the names never look swapped
+        for q in 2:
+            var kk: int = ia if q == 0 else ib
+            var cur: String = String(lst[q][0])
+            lst[q][0] = cur.substr(0, 2) + String(order[kk]["name"]).substr(0, 1).to_upper() + ". " + cur.substr(2)
     d["bats_list"] = lst
     if not cur_bowler.is_empty() and inn["bstats"].has(cur_bowler["name"]):
         var b: Dictionary = inn["bstats"][cur_bowler["name"]]
