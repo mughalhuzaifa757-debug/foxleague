@@ -1043,6 +1043,7 @@ func _open_field_editor() -> void:
         return
     mui.show_bowl_panel(false)
     field_overlay = Control.new()
+    field_overlay.theme = UI.make_theme()
     layer.add_child(field_overlay)
     UI.fit(field_overlay)
     var dim := ColorRect.new()
