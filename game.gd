@@ -103,6 +103,9 @@ var result_data: Dictionary = {}
 var run_anim: Dictionary = {}
 var walk_anim: Dictionary = {}
 var ball_settled: bool = true
+var over_bouncers: int = 0
+var height_judged: bool = false
+var miss_roll: bool = false
 var throw_anim: Dictionary = {}
 var run_ph: Dictionary = {}
 var swipe_start: Vector2 = Vector2.ZERO
@@ -886,6 +889,7 @@ func _choose_bowler() -> void:
 
 
 func _set_bowler(p: Dictionary) -> void:
+    over_bouncers = 0
     cur_bowler = p
     last_bowler_name = String(p["name"])
     if not inn["bstats"].has(p["name"]):
@@ -1086,7 +1090,7 @@ func _move_marker_to(pos: Vector2) -> void:
     if g == null:
         return
     var gv: Vector3 = g
-    marker_pos = Vector3(clampf(gv.x, -1.45, 1.45), 0.03, clampf(gv.z, -5.0, 9.2))
+    marker_pos = Vector3(clampf(gv.x, -1.45, 1.45), 0.03, clampf(gv.z, -5.0, 14.0))
     _sync_land_pad()
     _update_preview()
 
@@ -1097,7 +1101,7 @@ func _cam_side() -> float:
 
 func _sync_land_pad() -> void:
     var vx: float = clampf(marker_pos.x / 1.45, -1.0, 1.0) * _cam_side()
-    var vy: float = clampf((marker_pos.z + 5.0) / 14.2 * 2.0 - 1.0, -1.0, 1.0)
+    var vy: float = clampf((marker_pos.z + 5.0) / 19.0 * 2.0 - 1.0, -1.0, 1.0)
     mui.land_pad.set_val(Vector2(vx, vy))
 
 
@@ -1105,7 +1109,7 @@ func _on_land_moved(v: Vector2) -> void:
     if st != St.WAIT or bowl_side != "user":
         return
     marker_pos.x = clampf(v.x * 1.45 * _cam_side(), -1.45, 1.45)
-    marker_pos.z = clampf(lerpf(-5.0, 9.2, (v.y + 1.0) * 0.5), -5.0, 9.2)
+    marker_pos.z = clampf(lerpf(-5.0, 14.0, (v.y + 1.0) * 0.5), -5.0, 14.0)
     _update_preview()
 
 
@@ -1290,6 +1294,8 @@ func _update_pitch_mini() -> void:
 
 
 func _length_name(z: float) -> String:
+    if z > 9.4:
+        return "FULL TOSS"
     if z > 7.6:
         return "Yorker"
     if z > 5.6:
@@ -1389,7 +1395,7 @@ func _on_bowl_pressed() -> void:
     if spin:
         sx *= 0.7
     var tgt := Vector3(marker_pos.x + randfn(0.0, sx), 0.03, marker_pos.z + randfn(0.0, sz))
-    tgt.z = clampf(tgt.z, -5.0, 9.6)
+    tgt.z = clampf(tgt.z, -5.0, 14.5)
     var rnd: bool = mui.get_round()
     plan = {"speed": speed, "target": tgt, "swing": mui.get_swing(), "spin": mui.get_spin(), "round": rnd,
         "variation": spin and mui.get_swing() == 1, "force_nb": mui.is_no_ball()}
@@ -1416,7 +1422,7 @@ func _bot_bowl_plan() -> void:
     var tgt := Vector3(clampf(lx + randfn(0.0, sx * 0.7), -0.8, 0.8), 0.03, clampf(lz + randfn(0.0, sz), -5.0, 9.6))
     if randf() < 0.05:
         # an occasional wayward delivery: beyond the wide line
-        tgt.x = (1.0 if randf() < 0.5 else -1.0) * randf_range(1.15, 1.6)
+        tgt.x = (1.0 if randf() < 0.5 else -1.0) * randf_range(1.3, 2.4)
         tgt.z = clampf(tgt.z, -5.0, 8.0)
     var sw: int = [-1, 0, 1].pick_random()
     var rnd: bool = randf() < 0.12
@@ -1428,6 +1434,8 @@ func _bot_bowl_plan() -> void:
 
 func _start_delivery() -> void:
     _walk_finish()
+    height_judged = false
+    miss_roll = false
     ball_settled = false
     _place_field()
     var info: Dictionary = _bowl_info()
@@ -1776,6 +1784,7 @@ func _bot_plan_shot() -> void:
 func _apply_shot_at_contact() -> void:
     # called when the ball reaches the bat plane and a swing is pending
     shot_pending = false
+    _judge_height()
     var q: float = float(shot["q"])
     var c: Vector3 = ball.p
     var rel_off: float = (c.x - (batter_a.position.x + 0.5 * off_sign)) * off_sign
@@ -2002,7 +2011,7 @@ func _flight_step(delta: float) -> void:
     if bat_side == "user" and not swung:
         mui.set_timing(0.5 + clampf((_remaining_time() - IDEAL_LEAD) / 0.5, -1.0, 1.0) * 0.5)
     if ball.p.z > -2.0:
-        keeper_a.position.x = move_toward(keeper_a.position.x, clampf(ball.p.x, -3.2, 3.2), 6.5 * delta)
+        keeper_a.position.x = move_toward(keeper_a.position.x, clampf(ball.p.x, -3.2, 3.2), 4.8 * delta)
     if bot_fire_in >= 0.0:
         bot_fire_in -= delta
         if bot_fire_in <= 0.0:
@@ -2037,7 +2046,25 @@ func swung_hit() -> bool:
     return false
 
 
+func _judge_height() -> void:
+    # ICC T20: a full toss above waist height is a no ball; so is a second bouncer (above shoulder) in the same over
+    if height_judged:
+        return
+    height_judged = true
+    if no_ball:
+        return
+    if ball.bounces == 0 and ball.p.y > 1.1:
+        no_ball = true
+        mui.set_msg("NO BALL! High full toss")
+    elif ball.bounces >= 1 and ball.p.y > 1.55 and ball.p.y <= 2.3:
+        over_bouncers += 1
+        if over_bouncers > 1:
+            no_ball = true
+            mui.set_msg("NO BALL! Second bouncer")
+
+
 func _ball_passes_batter() -> void:
+    _judge_height()
     x_at_bat = ball.p.x
     y_at_bat = ball.p.y
     if not swung:
@@ -2045,7 +2072,31 @@ func _ball_passes_batter() -> void:
         _clip(batter_a, ["bat_leave_alone"], false, 1.0, 0.0, 0.1)
 
 
+func _keeper_misses() -> void:
+    # the ball is too wide or too high for the keeper: it runs away for byes (or wide + runs)
+    var spd: float = Vector2(ball.v.x, ball.v.z).length()
+    var boundary: bool = spd >= 20.0
+    var extra: int = 4 if boundary else (2 if spd >= 12.0 else 1)
+    var kdx: float = ball.p.x - keeper_a.position.x
+    _clip(keeper_a, ["keeper_dive_catch_right" if kdx > 0.0 else "keeper_dive_catch_left"], false)
+    var wide: bool = (absf(x_at_bat) > 0.95 or y_at_bat > 2.3) and (not swung or left_alone) and not free_hit_blocked()
+    miss_roll = boundary
+    if not boundary:
+        ball_node.visible = false
+        ball_shadow.visible = false
+    if boundary:
+        stad.set_crowd_excite(1.5)
+    if wide:
+        _finish_ball({"runs": 0, "wide": true, "extra_runs": extra, "text": "WIDE + %d! Keeper can't reach it" % extra, "legal": false, "no_anim": true})
+    else:
+        var t: String = ("FOUR byes! Keeper beaten" if boundary else "%d bye%s" % [extra, "" if extra == 1 else "s"])
+        _finish_ball({"runs": extra, "bye": true, "text": t, "legal": true, "no_anim": boundary})
+
+
 func _keeper_takes() -> void:
+    if absf(ball.p.x - keeper_a.position.x) > 1.3 or ball.p.y > 2.4:
+        _keeper_misses()
+        return
     Sfx.play("ball_into_keeper_gloves")
     ball_node.visible = false
     ball_shadow.visible = false
@@ -2472,8 +2523,13 @@ func _finish_ball(r: Dictionary) -> void:
         inn["runs"] = int(inn["runs"]) + 1
         inn["extras"] = int(inn["extras"]) + 1
         bs["r"] = int(bs["r"]) + 1
-        inn["over_log"].append("Wd")
-        inn["over_runs"] = int(inn["over_runs"]) + 1
+        var xr: int = int(r.get("extra_runs", 0))
+        if xr > 0:
+            inn["runs"] = int(inn["runs"]) + xr
+            inn["extras"] = int(inn["extras"]) + xr
+            bs["r"] = int(bs["r"]) + xr
+        inn["over_log"].append("Wd" if xr == 0 else "Wd+%d" % xr)
+        inn["over_runs"] = int(inn["over_runs"]) + 1 + xr
         _clip(ump_a, ["umpire_signal_wide"], false)
     elif bool(r.get("noball", false)):
         inn["runs"] = int(inn["runs"]) + 1
@@ -2516,6 +2572,10 @@ func _finish_ball(r: Dictionary) -> void:
             inn["over_log"].append("W")
             inn["fow"].append("%d-%d (%s, %s)" % [int(inn["runs"]), int(inn["wkts"]), teams[bat_side]["order"][int(inn["striker"])]["name"], _overs_text(int(inn["balls"]))])
             stad.set_crowd_excite(2.5)
+        elif bool(r.get("bye", false)):
+            inn["runs"] = int(inn["runs"]) + runs
+            inn["extras"] = int(inn["extras"]) + runs
+            inn["over_log"].append("%db" % runs)
         else:
             inn["runs"] = int(inn["runs"]) + runs
             ss["runs"] = int(ss["runs"]) + runs
@@ -2552,6 +2612,12 @@ func shot_used() -> bool:
 
 
 func _result_step(delta: float) -> void:
+    if miss_roll:
+        _sub_step_ball(delta)
+        if Vector2(ball.p.x, ball.p.z).length() >= BOUNDARY or Vector2(ball.v.x, ball.v.z).length() < 0.6:
+            miss_roll = false
+            ball_node.visible = false
+            ball_shadow.visible = false
     if not throw_anim.is_empty():
         throw_anim["t"] = float(throw_anim["t"]) + delta
         var f: float = clampf(float(throw_anim["t"]) / float(throw_anim["dur"]), 0.0, 1.0)
