@@ -2055,10 +2055,9 @@ func _keeper_takes() -> void:
         _clip(keeper_a, ["keeper_dive_catch_right" if kdx > 0.0 else "keeper_dive_catch_left"], false)
     else:
         _clip(keeper_a, [info[0] if ball.p.y > 0.6 else info[1]], false)
-    # ICC: a ball is wide only when it passes beyond the wide line in front of the batter (or well above head height) and is not played.
-    # A delivery pitched behind the batter's crease is never judged as a wide.
-    var aimed_behind: bool = plan.has("target") and (plan["target"] as Vector3).z > 8.8
-    var wide: bool = (absf(x_at_bat) > 0.95 or y_at_bat > 2.3) and (not swung or left_alone) and not aimed_behind
+    # ICC T20: wide if it passes beyond the wide line (either side, including down the leg side past the batter)
+    # or above head height, and the batter does not play it. A ball that is played or edged is always a legal ball.
+    var wide: bool = (absf(x_at_bat) > 0.95 or y_at_bat > 2.3) and (not swung or left_alone)
     if advance_on and bat_side == "user" and not wide and not no_ball and absf(x_at_bat) < 0.8 and keeper_a.position.z < 12.5:
         var stump_p: float = 0.55 if bool(delivery_info.get("spin", false)) else 0.22
         if randf() < stump_p:
