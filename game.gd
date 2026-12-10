@@ -9,6 +9,7 @@ const StadiumS := preload("res://stadium.gd")
 const MatchUIS := preload("res://match_ui.gd")
 const UI := preload("res://ui_kit.gd")
 const ScorecardS := preload("res://scorecard.gd")
+const BowlerPickS := preload("res://bowler_pick.gd")
 const SummaryS := preload("res://summary.gd")
 const FieldMapS := preload("res://field_map.gd")
 const PitchMiniS := preload("res://pitch_mini.gd")
@@ -104,6 +105,7 @@ var run_anim: Dictionary = {}
 var walk_anim: Dictionary = {}
 var ball_settled: bool = true
 var marker_mi: MeshInstance3D = null
+var bp_view: Control = null
 var over_bouncers: int = 0
 var height_judged: bool = false
 var miss_roll: bool = false
@@ -875,14 +877,7 @@ func _choose_bowler() -> void:
     if el.is_empty():
         el = teams[bowl_side]["order"].duplicate()
     if bowl_side == "user":
-        var opts: Array = []
-        for p in el:
-            var bs: Dictionary = inn["bstats"].get(p["name"], {"b": 0, "r": 0, "w": 0})
-            opts.append("%s  (%s, bowl %d)  %s-%d-%d" % [p["name"], Data.BOWL_TYPES[p["btype"]]["label"] if String(p["btype"]) != "" else "part-timer", int(p["bowl"]), _overs_text(int(bs["b"])), int(bs["r"]), int(bs["w"])])
-        toss_state["bowler_list"] = el
-        mui.set_msg("")
-        var head: String = "Choose the bowler for the next over"
-        mui.ask("bowler", "New over", head, opts, 20.0)
+        _show_bowler_pick(el)
     else:
         # the bot picks: pace in the first overs, then whoever is best and has overs left
         var pick: Dictionary = el[0]
@@ -898,6 +893,52 @@ func _choose_bowler() -> void:
                 best = sc
                 pick = p
         _set_bowler(pick)
+
+
+func _show_bowler_pick(el: Array) -> void:
+    var allowed: Dictionary = {}
+    for p in el:
+        allowed[p["name"]] = true
+    var rows: Array = []
+    var quota: int = _max_overs() * 6
+    for p in teams[bowl_side]["order"]:
+        var has_type: bool = String(p["btype"]) != ""
+        if not has_type and not allowed.has(p["name"]):
+            continue
+        var bs: Dictionary = inn["bstats"].get(p["name"], {})
+        var balls: int = int(bs.get("b", 0))
+        var eco: String = "-"
+        if balls > 0:
+            eco = "%.2f" % (float(bs.get("r", 0)) * 6.0 / float(balls))
+        var reason: String = "Unavailable"
+        if balls >= quota:
+            reason = "Quota complete"
+        elif p["name"] == last_bowler_name:
+            reason = "Bowled the last over"
+        var tl: String = "Part-timer"
+        if has_type:
+            tl = "%s  ·  %d" % [String(Data.BOWL_TYPES[p["btype"]]["label"]), int(p["bowl"])]
+        rows.append({"p": p, "name": String(p["name"]), "type": tl, "enabled": allowed.has(p["name"]), "reason": reason,
+            "o": _overs_text(balls), "m": int(bs.get("m", 0)), "r": int(bs.get("r", 0)), "w": int(bs.get("w", 0)),
+            "d": int(bs.get("d", 0)), "wd": int(bs.get("wd", 0)), "nb": int(bs.get("nb", 0)), "eco": eco})
+    var sc: String = "%s  %d/%d" % [String(inn["code"]), int(inn["runs"]), int(inn["wkts"])]
+    if inn_no == 2:
+        sc += "   ·   need %d from %d" % [maxi(int(inn["target"]) - int(inn["runs"]), 0), total_overs * 6 - int(inn["balls"])]
+    var info: Dictionary = {"bat": teams[bat_side]["name"], "bowl": teams[bowl_side]["name"],
+        "title": "Choose the bowler for the next over", "over": "OVER %d" % (int(inn["balls"]) / 6 + 1), "score": sc}
+    mui.set_msg("")
+    if bp_view != null and is_instance_valid(bp_view):
+        bp_view.queue_free()
+    bp_view = BowlerPickS.new()
+    bp_view.theme = UI.make_theme()
+    bp_view.process_mode = Node.PROCESS_MODE_ALWAYS
+    layer.add_child(bp_view)
+    bp_view.build(info, rows)
+    bp_view.picked.connect(func(i: int) -> void:
+        var chosen: Dictionary = rows[i]["p"]
+        bp_view.queue_free()
+        bp_view = null
+        _set_bowler(chosen))
 
 
 func _set_bowler(p: Dictionary) -> void:

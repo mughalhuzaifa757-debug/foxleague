@@ -120,10 +120,11 @@ func _show_bowling(iv: Dictionary) -> void:
     var ink := Color(0.08, 0.08, 0.15)
     var hdr: Array = ["O", "M", "R", "W", "Dots", "Wd", "Nb", "Eco"]
     var ws: Array = [70, 60, 70, 60, 80, 60, 60, 90]
-    var cells: Array = [_cell("Bowling vs %s" % iv["team"], 0, false, white, 24)]
+    var navy := Color(0.15, 0.13, 0.42)
+    var cells: Array = [_cell("BOWLING  vs  %s" % String(iv["team"]).to_upper(), 0, false, navy, 22)]
     for k in hdr.size():
-        cells.append(_cell(hdr[k], ws[k], true, white, 19))
-    body.add_child(_row(cells, NAVY))
+        cells.append(_cell(String(hdr[k]).to_upper(), ws[k], true, navy, 18))
+    body.add_child(_row(cells, Color(0.88, 0.88, 0.97)))
     var list: Array = iv.get("bowlers", [])
     if list.is_empty():
         body.add_child(_row([_cell("No bowling figures yet", 0, false, ink, 22)], Color(0.97, 0.97, 0.98)))
@@ -133,9 +134,9 @@ func _show_bowling(iv: Dictionary) -> void:
         for k in vals.size():
             row.append(_cell(vals[k], ws[k], true, ink, 24 if k == 3 else 21))
         body.add_child(_row(row, Color(0.97, 0.97, 0.98)))
-    body.add_child(_row([_cell("EXTRAS: %d" % int(iv["extras"]), 0, false, white, 23), _cell("OVERS: %s" % iv["overs"], 0, false, white, 23), _cell("TOTAL: %d-%d" % [int(iv["runs"]), int(iv["wkts"])], 0, true, white, 25)], BLUE))
+    body.add_child(_row([_cell("EXTRAS: %d" % int(iv["extras"]), 0, false, white, 23), _cell("OVERS: %s" % iv["overs"], 0, false, white, 23), _cell("TOTAL: %d-%d" % [int(iv["runs"]), int(iv["wkts"])], 0, true, white, 25)], Color(0.9, 0.24, 0.5)))
     if String(iv["fow"]) != "":
-        var f := _panel(DARK)
+        var f := _panel(Color(0.15, 0.13, 0.42))
         f.add_child(UI.wrap_label("Fall of wickets: " + String(iv["fow"]), 18, 1000.0))
         body.add_child(f)
 

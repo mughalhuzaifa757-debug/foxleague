@@ -61,6 +61,7 @@ func run_full() -> void:
     var got_bat_shot: bool = false
     var got_mini: bool = false
     var did_resume: bool = false
+    var did_bp_shot: bool = false
     var got_bowl_shot: bool = false
     while Time.get_ticks_msec() - t0 < 6000000:
         await wait_real(0.25)
@@ -94,6 +95,13 @@ func run_full() -> void:
             elif rm == "run" and randf() < 0.08:
                 game._on_cancel_run()
                 print("[FULL] CANCEL pressed")
+        if game.bp_view != null and is_instance_valid(game.bp_view):
+            if not did_bp_shot:
+                did_bp_shot = true
+                await shot("bowler_pick")
+            if game.bp_view != null and is_instance_valid(game.bp_view):
+                game.bp_view.auto_pick()
+            continue
         if mui.ask_panel.visible:
             var tag: String = mui.ask_tag
             var pick: int = 0
