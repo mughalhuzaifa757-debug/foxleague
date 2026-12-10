@@ -1276,7 +1276,7 @@ func _update_radar(delta: float) -> void:
         return
     radar_t = 0.0
     var show: bool = st != St.LOADING and st != St.TOSS and keeper_a != null and not fielders.is_empty()
-    radar.visible = show and field_overlay == null
+    radar.visible = show and field_overlay == null and (bp_view == null or not is_instance_valid(bp_view))
     if not radar.visible:
         return
     var pts: Array = []
