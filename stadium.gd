@@ -345,9 +345,11 @@ func _build_lines() -> void:
         _box(Vector3(2.64, 0.003, 0.05), white, Vector3(0.0, y, sgn * STUMP_Z))
         for sx in [-1.32, 1.32]:
             _box(Vector3(0.05, 0.003, 2.4), white, Vector3(sx, y, sgn * (STUMP_Z - 0.6)))
-    var guide := Color(1.0, 0.95, 0.4)
-    for sx in [-0.9, 0.9]:
-        _box(Vector3(0.04, 0.003, 17.6), guide, Vector3(sx, y + 0.001, 0.0))
+    # wide guidelines: 0.89 m either side of the middle stump, at both ends (ICC white-ball marking)
+    var guide := Color(0.98, 0.9, 0.35)
+    for sgn in [-1.0, 1.0]:
+        for sx in [-0.89, 0.89]:
+            _box(Vector3(0.04, 0.003, 2.4), guide, Vector3(sx, y + 0.001, sgn * (STUMP_Z - 0.6)))
 
 
 func hit_stumps(end: String) -> void:

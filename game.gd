@@ -103,6 +103,7 @@ var result_data: Dictionary = {}
 var run_anim: Dictionary = {}
 var walk_anim: Dictionary = {}
 var ball_settled: bool = true
+var marker_mi: MeshInstance3D = null
 var over_bouncers: int = 0
 var height_judged: bool = false
 var miss_roll: bool = false
@@ -132,6 +133,7 @@ var show_landing: bool = true
 var left_alone: bool = false
 var advance_on: bool = false
 var shot_mod: float = 1.0
+const WIDE_X := 0.89   # wide guideline: 17 in inside the return crease = 0.89 m from the middle stump
 var x_at_bat: float = 0.0
 var y_at_bat: float = 0.0
 var break_text: String = ""
@@ -344,6 +346,7 @@ func _build_marker() -> void:
     mat.albedo_color = Color(1.0, 0.55, 0.1)
     mi.material_override = mat
     marker.add_child(mi)
+    marker_mi = mi
     marker_label = Label3D.new()
     marker_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
     marker_label.font_size = 48
@@ -902,7 +905,7 @@ func _set_bowler(p: Dictionary) -> void:
     cur_bowler = p
     last_bowler_name = String(p["name"])
     if not inn["bstats"].has(p["name"]):
-        inn["bstats"][p["name"]] = {"b": 0, "r": 0, "w": 0, "m": 0}
+        inn["bstats"][p["name"]] = {"b": 0, "r": 0, "w": 0, "m": 0, "d": 0, "wd": 0, "nb": 0}
     var bt: String = String(p["btype"])
     if bt == "":
         bt = "medfast"
@@ -1008,6 +1011,7 @@ func _prepare_bowler_actor() -> void:
 
 func _next_ball_ready() -> void:
     st = St.WAIT
+    mui.show_run_controls(false, false)
     _save_match()
     stad.reset_stumps()
     _place_field()
@@ -1386,7 +1390,14 @@ func _update_preview() -> void:
     var nrx: float = arm * (-0.95 if rnd else 0.45)
     if absf(nrx - prev_rel) > 0.01:
         _prepare_bowler_actor()
-    marker.position = marker_pos
+    var full_toss: bool = marker_pos.z > 9.4
+    if full_toss:
+        # a full toss never lands on the pitch: show an upright ring in the air in front of the stumps / batter
+        marker.position = Vector3(marker_pos.x, 0.85, 9.7)
+        marker_mi.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+    else:
+        marker.position = marker_pos
+        marker_mi.rotation_degrees = Vector3.ZERO
     marker_label.text = _length_name(marker_pos.z)
     preview_mesh.clear_surfaces()
 
@@ -1442,6 +1453,7 @@ func _bot_bowl_plan() -> void:
 
 
 func _start_delivery() -> void:
+    mui.show_run_controls(false, false)
     _walk_finish()
     height_judged = false
     miss_roll = false
@@ -2076,6 +2088,9 @@ func _ball_passes_batter() -> void:
     _judge_height()
     x_at_bat = ball.p.x
     y_at_bat = ball.p.y
+    if ball.v.z > 0.5:
+        # judge at the popping crease (z = 8.84), not at the batter's stance
+        x_at_bat -= ball.v.x / ball.v.z * (ball.p.z - 8.84)
     if not swung:
         # the batter did not play: maybe a leave
         _clip(batter_a, ["bat_leave_alone"], false, 1.0, 0.0, 0.1)
@@ -2088,7 +2103,7 @@ func _keeper_misses() -> void:
     var extra: int = 4 if boundary else (2 if spd >= 12.0 else 1)
     var kdx: float = ball.p.x - keeper_a.position.x
     _clip(keeper_a, ["keeper_dive_catch_right" if kdx > 0.0 else "keeper_dive_catch_left"], false)
-    var wide: bool = (absf(x_at_bat) > 0.95 or y_at_bat > 2.3) and (not swung or left_alone) and not free_hit_blocked()
+    var wide: bool = (absf(x_at_bat) > WIDE_X or y_at_bat > 2.3) and not free_hit_blocked()
     miss_roll = boundary
     if not boundary:
         ball_node.visible = false
@@ -2116,8 +2131,8 @@ func _keeper_takes() -> void:
     else:
         _clip(keeper_a, [info[0] if ball.p.y > 0.6 else info[1]], false)
     # ICC T20: wide if it passes beyond the wide line (either side, including down the leg side past the batter)
-    # or above head height, and the batter does not play it. A ball that is played or edged is always a legal ball.
-    var wide: bool = (absf(x_at_bat) > 0.95 or y_at_bat > 2.3) and (not swung or left_alone)
+    # or above head height and the bat does not touch it (a swing and a miss is still a wide). A ball hit or edged is always legal.
+    var wide: bool = absf(x_at_bat) > WIDE_X or y_at_bat > 2.3
     if advance_on and bat_side == "user" and not wide and not no_ball and absf(x_at_bat) < 0.8 and keeper_a.position.z < 12.5:
         var stump_p: float = 0.55 if bool(delivery_info.get("spin", false)) else 0.22
         if randf() < stump_p:
@@ -2217,6 +2232,7 @@ func _move_fielders(delta: float) -> void:
 
 
 func _clear_early_run() -> void:
+    mui.show_run_controls(false, false)
     if run_ph.is_empty():
         return
     run_ph = {}
@@ -2539,8 +2555,10 @@ func _finish_ball(r: Dictionary) -> void:
             bs["r"] = int(bs["r"]) + xr
         inn["over_log"].append("Wd" if xr == 0 else "Wd+%d" % xr)
         inn["over_runs"] = int(inn["over_runs"]) + 1 + xr
+        bs["wd"] = int(bs.get("wd", 0)) + 1
         _clip(ump_a, ["umpire_signal_wide"], false)
     elif bool(r.get("noball", false)):
+        bs["nb"] = int(bs.get("nb", 0)) + 1
         inn["runs"] = int(inn["runs"]) + 1
         inn["extras"] = int(inn["extras"]) + 1
         bs["r"] = int(bs["r"]) + 1
@@ -2559,8 +2577,11 @@ func _finish_ball(r: Dictionary) -> void:
             inn["over_runs"] = int(inn["over_runs"]) + 1
             _clip(ump_a, ["umpire_signal_no_ball"], false)
             free_hit = true
+            bs["nb"] = int(bs.get("nb", 0)) + 1
             msg = "NO BALL! " + msg
         else:
+            if (is_w or bool(r.get("bye", false)) or runs == 0):
+                bs["d"] = int(bs.get("d", 0)) + 1
             free_hit = false
             inn["balls"] = int(inn["balls"]) + 1
             inn["legal_in_over"] = int(inn["legal_in_over"]) + 1
@@ -2998,7 +3019,8 @@ func _scorecard_data() -> Array:
             var eco: String = "0.00"
             if int(b["b"]) > 0:
                 eco = "%.2f" % (float(b["r"]) * 6.0 / float(b["b"]))
-            bowlers.append({"name": String(k), "o": _overs_text(int(b["b"])), "m": b["m"], "r": b["r"], "w": b["w"], "eco": eco})
+            bowlers.append({"name": String(k), "o": _overs_text(int(b["b"])), "m": b["m"], "r": b["r"], "w": b["w"], "eco": eco,
+                "d": int(b.get("d", 0)), "wd": int(b.get("wd", 0)), "nb": int(b.get("nb", 0))})
         out.append({"title": "%s %d/%d" % [iv["code"], int(iv["runs"]), int(iv["wkts"])], "team": iv["team"], "runs": iv["runs"], "wkts": iv["wkts"],
             "overs": _overs_text(int(iv["balls"])), "extras": iv["extras"], "batters": batters, "dnb": ", ".join(PackedStringArray(dnb)),
             "bowlers": bowlers, "fow": ", ".join(PackedStringArray(iv["fow"]))})

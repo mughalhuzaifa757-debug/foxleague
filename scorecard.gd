@@ -16,6 +16,9 @@ var body: VBoxContainer
 var data: Array = []
 var result_text: String = ""
 var title_text: String = "FOX League T20"
+var cur_i: int = 0
+var show_bowling: bool = false
+var btn_mode: Button = null
 
 
 func build(innings: Array, result: String = "") -> void:
@@ -50,7 +53,9 @@ func build(innings: Array, result: String = "") -> void:
     root.add_child(tabs_box)
     for i in data.size():
         tabs_box.add_child(UI.button(String(data[i]["title"]), _show_innings.bind(i), 300.0, 46.0))
-    tabs_box.add_child(UI.button("Back", _on_back, 200.0, 46.0))
+    btn_mode = UI.button("Bowling", _toggle_mode, 200.0, 46.0)
+    tabs_box.add_child(btn_mode)
+    tabs_box.add_child(UI.button("Back", _on_back, 160.0, 46.0))
     var scroll := ScrollContainer.new()
     scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
     scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -104,10 +109,45 @@ func _row(cells: Array, bg: Color) -> PanelContainer:
     return p
 
 
+func _toggle_mode() -> void:
+    show_bowling = not show_bowling
+    btn_mode.text = "Batting" if show_bowling else "Bowling"
+    _show_innings(cur_i)
+
+
+func _show_bowling(iv: Dictionary) -> void:
+    var white := Color(1, 1, 1)
+    var ink := Color(0.08, 0.08, 0.15)
+    var hdr: Array = ["O", "M", "R", "W", "Dots", "Wd", "Nb", "Eco"]
+    var ws: Array = [70, 60, 70, 60, 80, 60, 60, 90]
+    var cells: Array = [_cell("Bowling vs %s" % iv["team"], 0, false, white, 24)]
+    for k in hdr.size():
+        cells.append(_cell(hdr[k], ws[k], true, white, 19))
+    body.add_child(_row(cells, NAVY))
+    var list: Array = iv.get("bowlers", [])
+    if list.is_empty():
+        body.add_child(_row([_cell("No bowling figures yet", 0, false, ink, 22)], Color(0.97, 0.97, 0.98)))
+    for b in list:
+        var vals: Array = [String(b["o"]), str(int(b["m"])), str(int(b["r"])), str(int(b["w"])), str(int(b.get("d", 0))), str(int(b.get("wd", 0))), str(int(b.get("nb", 0))), String(b["eco"])]
+        var row: Array = [_cell(String(b["name"]), 0, false, ink, 23)]
+        for k in vals.size():
+            row.append(_cell(vals[k], ws[k], true, ink, 24 if k == 3 else 21))
+        body.add_child(_row(row, Color(0.97, 0.97, 0.98)))
+    body.add_child(_row([_cell("EXTRAS: %d" % int(iv["extras"]), 0, false, white, 23), _cell("OVERS: %s" % iv["overs"], 0, false, white, 23), _cell("TOTAL: %d-%d" % [int(iv["runs"]), int(iv["wkts"])], 0, true, white, 25)], BLUE))
+    if String(iv["fow"]) != "":
+        var f := _panel(DARK)
+        f.add_child(UI.wrap_label("Fall of wickets: " + String(iv["fow"]), 18, 1000.0))
+        body.add_child(f)
+
+
 func _show_innings(i: int) -> void:
+    cur_i = i
     for c in body.get_children():
         c.queue_free()
     var iv: Dictionary = data[i]
+    if show_bowling:
+        _show_bowling(iv)
+        return
     var white := Color(1, 1, 1)
     var ink := Color(0.08, 0.08, 0.15)
     body.add_child(_row([_cell("%s Innings" % iv["team"], 0, false, white, 24), _cell("Runs", 80, true, white, 19), _cell("Balls", 80, true, white, 19), _cell("4s", 60, true, white, 19), _cell("6s", 60, true, white, 19), _cell("SR", 90, true, white, 19)], BLUE))
