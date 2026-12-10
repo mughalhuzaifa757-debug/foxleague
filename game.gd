@@ -431,6 +431,9 @@ func _build_actors() -> void:
 func _clip(a: Node3D, names: Array, loop: bool = false, spd: float = 1.0, start: float = 0.0, blend: float = 0.15) -> bool:
     for n in names:
         if a.has_clip(String(n)):
+            if not loop and a.rate > 0.04:
+                # one-shot actions (pickup, throw, catch) always animate at full smoothness
+                a.rate = 0.0
             return a.play(String(n), loop, spd, start, blend)
     return false
 

@@ -194,7 +194,8 @@ func _apply(dt: float) -> void:
     if fade > 0.0:
         fade_t += dt
         w = clampf(fade_t / fade, 0.0, 1.0)
-        if w >= 1.0:
+        w = w * w * (3.0 - 2.0 * w)
+        if fade_t >= fade:
             fade = 0.0
     var h0 := Vector3(fl[r0], fl[r0 + 1], fl[r0 + 2])
     var h1 := Vector3(fl[r1], fl[r1 + 1], fl[r1 + 2])
