@@ -25,13 +25,13 @@ class Dots extends Control:
     var vals: Array = []
 
     func _init() -> void:
-        custom_minimum_size = Vector2(260, 26)
+        custom_minimum_size = Vector2(260, 36)
 
     func _draw() -> void:
         var f: Font = ThemeDB.fallback_font
         var start: int = maxi(vals.size() - 6, 0)
         for i in 6:
-            var c := Vector2(14.0 + i * 30.0, 13.0)
+            var c := Vector2(14.0 + i * 30.0, 22.0)
             var idx: int = start + i
             if idx >= vals.size():
                 draw_arc(c, 11.0, 0.0, TAU, 24, Color(1, 1, 1, 0.55), 2.0)
@@ -39,20 +39,40 @@ class Dots extends Control:
             var v: String = String(vals[idx])
             var col := Color(1, 1, 1)
             var txt := Color(0.1, 0.05, 0.25)
+            var tag: String = ""
+            var label: String = v
             if v == "W":
                 col = Color(0.9, 0.15, 0.2)
                 txt = Color(1, 1, 1)
             elif v == "4" or v == "6":
                 col = Color(0.3, 0.85, 0.45) if v == "4" else Color(1.0, 0.8, 0.2)
-            elif v == "Wd" or v == "Nb":
-                col = Color(0.95, 0.6, 0.2)
+            elif v.begins_with("Wd") or v.begins_with("Nb"):
+                # extras: the total runs of the ball in the circle, the type (WD / NB) above it
+                var extra: int = 0
+                if v.length() > 3 and v[2] == "+":
+                    extra = int(v.substr(3))
+                label = str(1 + extra)
+                if v.begins_with("Wd"):
+                    tag = "WD"
+                    col = Color(0.98, 0.62, 0.15)
+                else:
+                    tag = "NB"
+                    col = Color(0.88, 0.32, 0.9)
+                    txt = Color(1, 1, 1)
+            elif v.ends_with("b") and v.length() > 1:
+                tag = "BYE"
+                label = v.substr(0, v.length() - 1)
+                col = Color(0.35, 0.78, 0.88)
             elif v == "0":
                 col = Color(1, 1, 1, 0.25)
                 txt = Color(1, 1, 1)
+                label = "•"
             draw_circle(c, 12.0, col)
-            var label: String = "•" if v == "0" else v
             var sz: Vector2 = f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15)
             draw_string(f, Vector2(c.x - sz.x * 0.5, c.y + 5.5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, txt)
+            if tag != "":
+                var ts: Vector2 = f.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
+                draw_string(f, Vector2(c.x - ts.x * 0.5, 8.5), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col)
 
 
 func _style(col: Color, r: int = 8) -> StyleBoxFlat:

@@ -2646,7 +2646,7 @@ func _finish_ball(r: Dictionary) -> void:
         elif bool(r.get("bye", false)):
             inn["runs"] = int(inn["runs"]) + runs
             inn["extras"] = int(inn["extras"]) + runs
-            inn["over_log"].append("%db" % runs)
+            inn["over_log"].append(("Nb+%d" % runs) if no_ball else "%db" % runs)
         else:
             inn["runs"] = int(inn["runs"]) + runs
             ss["runs"] = int(ss["runs"]) + runs
@@ -2655,7 +2655,7 @@ func _finish_ball(r: Dictionary) -> void:
                 ss["fours"] = int(ss["fours"]) + 1
             if runs == 6 and bool(r.get("boundary", false)):
                 ss["sixes"] = int(ss["sixes"]) + 1
-            inn["over_log"].append(str(runs))
+            inn["over_log"].append(("Nb+%d" % runs if runs > 0 else "Nb") if no_ball else str(runs))
         inn["over_runs"] = int(inn["over_runs"]) + runs
     if no_ball:
         pass
