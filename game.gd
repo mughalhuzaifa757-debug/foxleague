@@ -102,6 +102,7 @@ var press_pos := Vector2.ZERO
 var result_timer: float = 0.0
 var result_data: Dictionary = {}
 var run_anim: Dictionary = {}
+var celebrate_clip: String = ""
 var walk_anim: Dictionary = {}
 var ball_settled: bool = true
 var marker_mi: MeshInstance3D = null
@@ -1494,6 +1495,7 @@ func _bot_bowl_plan() -> void:
 
 
 func _start_delivery() -> void:
+    celebrate_clip = ""
     mui.show_run_controls(false, false)
     _walk_finish()
     height_judged = false
@@ -2649,7 +2651,12 @@ func _finish_ball(r: Dictionary) -> void:
             inn["over_log"].append(("Nb+%d" % runs) if no_ball else "%db" % runs)
         else:
             inn["runs"] = int(inn["runs"]) + runs
+            var ss_old: int = int(ss["runs"])
             ss["runs"] = int(ss["runs"]) + runs
+            if ss_old < 100 and int(ss["runs"]) >= 100:
+                celebrate_clip = "general_helmet_off_salute"
+            elif ss_old < 50 and int(ss["runs"]) >= 50:
+                celebrate_clip = "general_bat_raise_fifty_hundred"
             bs["r"] = int(bs["r"]) + runs
             if runs == 4 and bool(r.get("boundary", false)):
                 ss["fours"] = int(ss["fours"]) + 1
@@ -2731,6 +2738,13 @@ func _result_step(delta: float) -> void:
     if not walk_anim.is_empty():
         _walk_step(delta)
         return
+    if celebrate_clip != "":
+        var cc: String = celebrate_clip
+        celebrate_clip = ""
+        batter_a.position.z = clampf(batter_a.position.z, -9.0, 9.35)
+        if _clip(batter_a, [cc, "general_bat_raise_fifty_hundred", "general_celebrate_arms_up"], false, 1.0, 0.0, 0.15):
+            result_timer = maxf(result_timer, 2.6)
+            mui.set_msg("CENTURY!" if cc == "general_helmet_off_salute" else "FIFTY!")
     result_timer -= delta
     if result_timer <= 0.0:
         _after_ball()
