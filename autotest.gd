@@ -60,6 +60,7 @@ func run_full() -> void:
     var bowled: int = 0
     var got_bat_shot: bool = false
     var got_mini: bool = false
+    var did_resume: bool = false
     var got_bowl_shot: bool = false
     while Time.get_ticks_msec() - t0 < 6000000:
         await wait_real(0.25)
@@ -69,6 +70,16 @@ func run_full() -> void:
         var mui: Control = game.mui
         if mui == null:
             continue
+        if not did_resume and game.st == game.St.WAIT and game.inn.size() > 0 and int(game.inn["balls"]) >= 8 and int(game.inn["legal_in_over"]) >= 2 and int(game.inn["wkts"]) >= 1:
+            did_resume = true
+            game._save_match()
+            var rf := FileAccess.open("user://match_save.dat", FileAccess.READ)
+            var sv = rf.get_var(false)
+            rf.close()
+            print("[FULL] RESUME test: loading saved match")
+            game._resume_match(sv)
+            await get_tree().create_timer(2.5, false).timeout
+            await shot("resumed")
         if game.st == game.St.PLAY and game.bat_side == "user" and game.run_ph.is_empty() and randf() < 0.25:
             game._on_run_pressed()
             print("[FULL] EARLY RUN pressed in play")

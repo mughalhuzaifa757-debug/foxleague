@@ -188,10 +188,6 @@ func _resume_match(sv: Dictionary) -> void:
     _setup_bat_side()
     _setup_field_side()
     _setup_umpires()
-    var order: Array = teams[bat_side]["order"]
-    for i in 11:
-        if String(inn["stats"][i]["out"]) != "":
-            _actor_of(bat_side, order[i]).visible = false
     ball_node.visible = false
     ball_shadow.visible = false
     stad.set_progress(float(inn["balls"]) / float(total_overs * 6))
@@ -623,14 +619,24 @@ func _setup_bat_side() -> void:
     _bat_gear(nonstriker_a)
     _put_batter()
     _put_nonstriker(rel_x)
-    # waiting batters
+    # waiting batters (never touch the two batters at the crease; hide the ones already out)
     var seats: Array = stad.seats
     var si: int = 0
-    for i in range(2, 11):
+    var striker_i: int = int(inn["striker"])
+    var non_i: int = int(inn["non"])
+    for i in range(0, 11):
+        if i == striker_i or i == non_i:
+            continue
         var a = _actor_of(bat_side, order[i])
+        if String(inn["stats"][i]["out"]) != "":
+            a.visible = false
+            continue
+        if i < 2:
+            a.visible = false
+            continue
         a.remove_gear()
         a.rate = 0.25
-        if i == 2:
+        if i == int(inn["next"]):
             _bat_gear(a)
             _place(a, stad.ready_spot, Vector3(1.0, 0.0, 0.0))
             _hands(a, "hand_relaxed", "hand_relaxed")

@@ -76,8 +76,8 @@ func _panel(col: Color, r: int = 0) -> PanelContainer:
     s.set_corner_radius_all(r)
     s.content_margin_left = 14
     s.content_margin_right = 14
-    s.content_margin_top = 4
-    s.content_margin_bottom = 4
+    s.content_margin_top = 1
+    s.content_margin_bottom = 1
     p.add_theme_stylebox_override("panel", s)
     return p
 
