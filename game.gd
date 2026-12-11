@@ -105,6 +105,11 @@ var run_anim: Dictionary = {}
 var hit_origin := Vector3.ZERO
 var best_six: float = 0.0
 var celebrate_clip: String = ""
+var hat_bowler: String = ""
+var hat_count: int = 0
+var celebrate_hat: bool = false
+var catcher_cele: Node3D = null
+var catcher_cele_t: float = 0.0
 var walk_anim: Dictionary = {}
 var ball_settled: bool = true
 var marker_mi: MeshInstance3D = null
@@ -588,6 +593,8 @@ func _start_innings() -> void:
     if inn_no == 2:
         inn["target"] = int(innings_done[0]["runs"]) + 1
     last_bowler_name = ""
+    hat_bowler = ""
+    hat_count = 0
     cur_bowler = {}
     field_custom = []
     for a in all_actors:
@@ -1504,6 +1511,8 @@ func _bot_bowl_plan() -> void:
 
 func _start_delivery() -> void:
     mui.hide_six()
+    if hat_count == 2 and hat_bowler == String(cur_bowler.get("name", "")):
+        mui.set_msg("HAT-TRICK BALL!")
     celebrate_clip = ""
     mui.show_run_controls(false, false)
     _walk_finish()
@@ -2352,6 +2361,7 @@ func _catch(f: Node3D) -> void:
     elif h < 0.8:
         cn = "field_catch_low"
     _clip(f, [cn], false, 1.0, 0.0, 0.1)
+    catcher_cele = f if not (free_hit or no_ball) else null
     if free_hit or no_ball:
         # not out, but the ball is live: the batters may run (ICC) - the fielder now has the ball
         mui.set_msg("Caught - but not out! Run if you can")
@@ -2711,11 +2721,22 @@ func _finish_ball(r: Dictionary) -> void:
             inn["balls"] = int(inn["balls"]) + 1
             inn["legal_in_over"] = int(inn["legal_in_over"]) + 1
             bs["b"] = int(bs["b"]) + 1
+            if not (is_w and String(r.get("kind", "")) != "runout"):
+                hat_count = 0
         ss["balls"] = int(ss["balls"]) + 1
         if is_w:
             inn["wkts"] = int(inn["wkts"]) + 1
             if String(r.get("kind", "")) != "runout":
                 bs["w"] = int(bs["w"]) + 1
+                var bnm: String = String(cur_bowler["name"])
+                hat_count = hat_count + 1 if hat_bowler == bnm else 1
+                hat_bowler = bnm
+                if hat_count >= 3:
+                    msg = "HAT-TRICK! " + msg
+                    hat_count = 0
+                    stad.set_crowd_excite(3.0)
+                    Sfx.play("crowd_roar_six", -2.0)
+                    celebrate_hat = true
             var rb: int = int(r.get("runs_before", 0))
             if rb > 0:
                 inn["runs"] = int(inn["runs"]) + rb
@@ -2756,7 +2777,10 @@ func _finish_ball(r: Dictionary) -> void:
     _update_hud()
     # bowler celebrates / drops head
     if is_w:
-        _clip(bowler_a, ["bowl_celebrate_wicket"], false)
+        _clip(bowler_a, ["general_celebrate_arms_up" if celebrate_hat else "bowl_celebrate_wicket", "bowl_celebrate_wicket"], false)
+        celebrate_hat = false
+        if String(r.get("kind", "")) == "caught" and catcher_cele != null:
+            catcher_cele_t = 0.9
     var rr: int = runs if not is_w else 0
     # run animation (batters swap) for 1 and 3 etc. and when not a boundary
     run_anim = {}
@@ -2783,6 +2807,12 @@ func _result_step(delta: float) -> void:
         var f: float = clampf(float(throw_anim["t"]) / float(throw_anim["dur"]), 0.0, 1.0)
         var from: Vector3 = throw_anim["from"]
         var to: Vector3 = _end_pos(String(throw_anim.get("end", "k")))
+        if not bool(throw_anim.get("thrown", false)) and float(throw_anim["t"]) >= 0.0:
+            throw_anim["thrown"] = true
+            var tf: Node3D = throw_anim.get("fielder")
+            if tf != null and tf != keeper_a:
+                var far: bool = Vector2(tf.position.x - to.x, tf.position.z - to.z).length() > 30.0
+                _clip(tf, ["field_throw_overarm" if far else "field_throw_flat_hard", "field_throw_overarm"], false, 1.1, 0.0, 0.05)
         ball_node.visible = true
         ball_node.position = from.lerp(to, f) + Vector3(0.0, sin(f * PI) * 2.0, 0.0)
         ball_shadow.visible = false
@@ -2799,6 +2829,11 @@ func _result_step(delta: float) -> void:
     if not run_ph.is_empty():
         _run_phase_step(delta)
         return
+    if catcher_cele != null and catcher_cele_t > 0.0:
+        catcher_cele_t -= delta
+        if catcher_cele_t <= 0.0:
+            _clip(catcher_cele, ["field_celebrate_catch", "general_celebrate_arms_up"], false, 1.0, 0.0, 0.15)
+            catcher_cele = null
     if not run_anim.is_empty():
         run_anim["t"] = float(run_anim["t"]) + delta
         var rt: float = float(run_anim["t"])
