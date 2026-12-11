@@ -1018,7 +1018,7 @@ func _delivery_clip() -> String:
     if bt == "offspin":
         return "bowl_offspin_delivery"
     if bt == "legspin":
-        return "bowl_legspin_delivery"
+        return "bowl_legspin_googly" if bool(plan.get("variation", false)) else "bowl_legspin_delivery"
     if bt == "lao":
         return "bowl_leftarm_orthodox_delivery"
     if bt == "lawrist":
@@ -1510,6 +1510,11 @@ func _bot_bowl_plan() -> void:
 
 
 func _start_delivery() -> void:
+    _clip(ump_b, ["umpire_idle"], true)
+    if free_hit:
+        _clip(ump_a, ["umpire_signal_free_hit"], false)
+    else:
+        _clip(ump_a, ["umpire_idle"], true)
     mui.hide_six()
     if hat_count == 2 and hat_bowler == String(cur_bowler.get("name", "")):
         mui.set_msg("HAT-TRICK BALL!")
@@ -1553,6 +1558,7 @@ func free_hit_blocked() -> bool:
 
 func _release_ball() -> void:
     st = St.FLIGHT
+    _clip(batter_a, ["bat_stance_ready_trigger", "bat_stance_idle"], false, 1.0, 0.0, 0.2)
     ball_node.visible = true
     ball_shadow.visible = true
     ball.t = 0.0
@@ -1787,6 +1793,10 @@ func _commit_shot(rel: float, power: float, _unused: float, aimed: bool, forced_
             mui.set_msg("Too late!")
 
 
+func lofted_shot_back(d: Vector3) -> bool:
+    return d.z < -0.6 and d.y > 0.0
+
+
 func _pick_shot(rel: float, power: float, lofted: bool, pz: float, spin: bool, aimed: bool) -> String:
     var short: bool = pz < 3.0
     var full: bool = pz > 6.4
@@ -1813,7 +1823,12 @@ func _pick_shot(rel: float, power: float, lofted: bool, pz: float, spin: bool, a
         elif a < 68.0:
             c = "bat_drive_lofted_cover" if lofted else "bat_drive_cover"
         elif a < 112.0:
-            c = "bat_cut_square" if pz < 5.2 else "bat_drive_square"
+            if spin and full and not lofted and a > 85.0:
+                c = "bat_sweep_reverse"
+            else:
+                c = "bat_cut_square" if pz < 5.2 else "bat_drive_square"
+        elif lofted and a >= 150.0:
+            c = "bat_ramp_scoop"
         else:
             c = "bat_cut_late"
     else:
@@ -1826,6 +1841,10 @@ func _pick_shot(rel: float, power: float, lofted: bool, pz: float, spin: bool, a
                 c = "bat_sweep"
             else:
                 c = "bat_sweep_slog" if lofted else "bat_flick_leg"
+        elif lofted and a >= 120.0:
+            c = "bat_ramp_scoop"
+        elif a >= 140.0 and not lofted:
+            c = "bat_paddle"
         else:
             c = "bat_glance_fine_leg"
     return c
@@ -1911,6 +1930,8 @@ func _apply_shot_at_contact() -> void:
         up = spd * randf_range(0.1, 0.35)
         label = "Edged!"
     ball.is_hit = true
+    if defensive and q < 0.45 and randf() < 0.35:
+        _clip(batter_a, ["bat_edge_nick_defensive"], false, 1.0, 0.0, 0.05)
     Sfx.play("bat_edge" if edge else ("bat_defend" if defensive else ("bat_hit_hard" if q >= 0.75 else "bat_hit_soft")))
     ball.bounces = 0
     ball.swing_a = 0.0
@@ -1921,6 +1942,11 @@ func _apply_shot_at_contact() -> void:
     shot["final_label"] = label
     hit_time = 0.0
     hit_origin = ball.p
+    if not defensive and not edge:
+        _clip(ump_b, ["umpire_run_to_square_leg"], false, 1.0, 0.0, 0.2)
+        if lofted_shot_back(dir):
+            _clip(ump_a, ["umpire_run_back_to_stumps"], false, 1.0, 0.0, 0.2)
+    _clip(nonstriker_a, ["general_turn_180"], false, 1.0, 0.0, 0.15)
     st = St.PLAY
     mui.set_msg(label)
     _start_chase()
@@ -2088,7 +2114,17 @@ func _sub_step_ball(delta: float) -> void:
 
 func _flight_step(delta: float) -> void:
     if bowler_a.finished and bowler_a.clip_name != "bowl_idle_mark":
-        pass
+        var bcn: String = bowler_a.clip_name
+        var bt2: String = String(cur_bowler.get("btype", ""))
+        if bcn.ends_with("follow_through"):
+            _clip(bowler_a, ["bowl_walk_back"], true, 1.0, 0.0, 0.25)
+        elif bcn.find("delivery") >= 0 or bcn.find("runup") >= 0:
+            if bt2 == "fast" or bt2 == "lafast":
+                _clip(bowler_a, ["bowl_fast_follow_through", "bowl_walk_back"], false, 1.0, 0.0, 0.2)
+            elif bt2 == "medium" or bt2 == "":
+                _clip(bowler_a, ["bowl_medium_follow_through", "bowl_walk_back"], false, 1.0, 0.0, 0.2)
+            else:
+                _clip(bowler_a, ["bowl_walk_back"], true, 1.0, 0.0, 0.25)
     _sub_step_ball(delta)
     if bat_side == "user" and not swung:
         mui.set_timing(0.5 + clampf((_remaining_time() - IDEAL_LEAD) / 0.5, -1.0, 1.0) * 0.5)
@@ -2181,6 +2217,8 @@ func _body_hit() -> bool:
     Sfx.play("ball_hits_pad")
     ball_node.visible = false
     ball_shadow.visible = false
+    _clip(bowler_a, ["bowl_appeal"], false)
+    _clip(keeper_a, ["keeper_appeal"], false)
     _clip(batter_a, ["bat_forward_block_pad_in_front", "bat_defensive_forward"], false, 1.0, 0.0, 0.05)
     if in_line and not pitched_leg and randf() < 0.8:
         _wicket("lbw")
@@ -2188,8 +2226,9 @@ func _body_hit() -> bool:
     if no_ball:
         _finish_ball({"runs": 0, "noball": true, "text": "NO BALL - hit the pad", "legal": false})
     elif randf() < 0.4:
-        _finish_ball({"runs": 1, "bye": true, "text": "Hit the pad - 1 leg bye", "legal": true, "no_anim": false})
+        _finish_ball({"runs": 1, "bye": true, "text": "Hit the pad - 1 leg bye", "leg": true, "legal": true, "no_anim": false})
     else:
+        _clip(ump_a, ["umpire_signal_dead_ball"], false)
         _finish_ball({"runs": 0, "text": "Hit the pad - dot ball", "legal": true})
     return true
 
@@ -2226,8 +2265,14 @@ func _keeper_takes() -> void:
     var kdx: float = ball.p.x - keeper_a.position.x
     if absf(kdx) > 0.9:
         _clip(keeper_a, ["keeper_dive_catch_right" if kdx > 0.0 else "keeper_dive_catch_left"], false)
+    elif absf(kdx) > 0.45 and ball.p.x * off_sign < 0.0:
+        _clip(keeper_a, ["keeper_take_leg_side_right" if kdx > 0.0 else "keeper_take_leg_side_left", info[0]], false)
     else:
         _clip(keeper_a, [info[0] if ball.p.y > 0.6 else info[1]], false)
+        if keeper_a.position.z < 12.5 and ball.p.y > 0.6:
+            get_tree().create_timer(0.7, false).timeout.connect(func() -> void:
+                if st == St.RESULT:
+                    _clip(keeper_a, ["keeper_stand_up"], false))
     # ICC T20: wide if it passes beyond the wide line (either side, including down the leg side past the batter)
     # or above head height and the bat does not touch it (a swing and a miss is still a wide). A ball hit or edged is always legal.
     var wide: bool = _is_wide()
@@ -2273,6 +2318,7 @@ func _play_step(delta: float) -> void:
                     return
                 dropped[f] = true
                 mui.set_msg("Dropped!")
+                _clip(bowler_a, ["bowl_dejected_dropped_catch"], false)
                 _clip(f, ["field_dropped_catch_disappointed", "field_catch_low"], false)
     # boundary
     if gp.length() >= BOUNDARY and not (ball.bounces == 0 and ball.p.y > 2.5 and false):
@@ -2353,6 +2399,8 @@ func _catch(f: Node3D) -> void:
         nm = "†" + String(_player_of(bowl_side, f)["name"])
     elif f == bowler_a:
         nm = String(cur_bowler["name"])
+    var moved: float = Vector2(f.position.x - ball.p.x, f.position.z - ball.p.z).length()
+    var side_dx: float = ball.p.x - f.position.x
     f.position = Vector3(ball.p.x, 0.0, ball.p.z)
     var h: float = ball.p.y
     var cn: String = "field_catch_waist"
@@ -2360,6 +2408,12 @@ func _catch(f: Node3D) -> void:
         cn = "field_catch_high"
     elif h < 0.8:
         cn = "field_catch_low"
+    if Vector2(ball.p.x, ball.p.z).length() >= BOUNDARY - 3.0:
+        cn = "field_catch_boundary_rope_lean"
+    elif moved > 4.0 and h < 1.6:
+        cn = "field_catch_diving_right" if side_dx > 0.0 else "field_catch_diving_left"
+    elif moved > 2.2:
+        cn = "field_catch_running"
     _clip(f, [cn], false, 1.0, 0.0, 0.1)
     catcher_cele = f if not (free_hit or no_ball) else null
     if free_hit or no_ball:
@@ -2370,6 +2424,20 @@ func _catch(f: Node3D) -> void:
     _wicket("caught", nm)
 
 
+## Fielder gets to the ball: a dive for a fast one far away, a slide for a medium one, otherwise a normal pickup.
+func _pickup(f: Node3D) -> void:
+    var moved: float = Vector2(f.position.x - ball.p.x, f.position.z - ball.p.z).length()
+    var sp: float = Vector2(ball.v.x, ball.v.z).length()
+    var dx: float = ball.p.x - f.position.x
+    f.position = Vector3(ball.p.x, 0.0, ball.p.z)
+    if moved > 4.5 and sp > 12.0:
+        _clip(f, ["field_dive_stop_right" if dx > 0.0 else "field_dive_stop_left"], false, 1.0, 0.0, 0.1)
+    elif moved > 3.0 and sp > 8.0:
+        _clip(f, ["field_slide_stop", "field_pickup_ground_two_hands"], false, 1.0, 0.0, 0.1)
+    else:
+        _clip(f, ["field_pickup_ground_two_hands", "field_pickup_ground_one_hand"], false, 1.0, 0.0, 0.1)
+
+
 func _fielded(f: Node3D) -> void:
     st = St.RESULT
     var d: float = Vector2(f.position.x, f.position.z - keeper_a.position.z).length()
@@ -2378,8 +2446,7 @@ func _fielded(f: Node3D) -> void:
         return
     var tc: float = hit_time + 0.6 + d / 26.0
     var r: int = clampi(int(tc / 2.8), 0, 3)
-    f.position = Vector3(ball.p.x, 0.0, ball.p.z)
-    _clip(f, ["field_pickup_ground_two_hands", "field_pickup_ground_one_hand"], false, 1.0, 0.0, 0.1)
+    _pickup(f)
     throw_anim = {"from": ball.p, "t": 0.0, "dur": clampf(d / 26.0 + 0.4, 0.4, 2.5), "fielder": f}
     var txt: String = "%d run%s" % [r, "" if r == 1 else "s"] if r > 0 else "Dot ball"
     _finish_ball({"runs": r, "text": txt, "legal": true, "fielded_by": f})
@@ -2405,8 +2472,7 @@ func _end_pos(end: String) -> Vector3:
 
 
 func _begin_run_phase(f: Node3D, _d: float) -> void:
-    f.position = Vector3(ball.p.x, 0.0, ball.p.z)
-    _clip(f, ["field_pickup_ground_two_hands", "field_pickup_ground_one_hand"], false, 1.0, 0.0, 0.1)
+    _pickup(f)
     var early: bool = not run_ph.is_empty()
     var end: String = _throw_end()
     var dest: Vector3 = _end_pos(end)
@@ -2469,8 +2535,9 @@ func _on_cancel_run() -> void:
     mui.show_run_controls(false, false)
     mui.set_msg("Turning back!")
     _run_face(true)
-    _clip(batter_a, ["bat_run_turn_and_return"], false, 1.4, 0.0, 0.08)
-    _clip(nonstriker_a, ["bat_run_turn_and_return"], false, 1.4, 0.0, 0.08)
+    var tclip: String = "bat_run_turn_ground_bat" if randf() < 0.5 else "bat_run_turn_and_return"
+    _clip(batter_a, [tclip, "bat_run_turn_and_return"], false, 1.4, 0.0, 0.08)
+    _clip(nonstriker_a, [tclip, "bat_run_turn_and_return"], false, 1.4, 0.0, 0.08)
 
 
 func _ends() -> Array:
@@ -2492,8 +2559,9 @@ func _start_leg() -> void:
     run_ph["queued"] = false
     run_ph["x"] = 0.0
     _retarget_throw()
-    _clip(batter_a, ["bat_run_between_wickets_v2", "bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
-    _clip(nonstriker_a, ["bat_run_between_wickets_v2", "bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
+    var rc: Array = ["general_sprint", "bat_run_between_wickets_v2", "bat_run_between_wickets", "general_run"] if int(run_ph.get("legs", 0)) >= 1 else ["bat_run_between_wickets_v2", "bat_run_between_wickets", "general_run"]
+    _clip(batter_a, rc, true, 1.0, 0.0, 0.1)
+    _clip(nonstriker_a, rc, true, 1.0, 0.0, 0.1)
     _run_face(false)
     mui.show_run_controls(true, true)
     mui.set_msg("Running!")
@@ -2546,7 +2614,7 @@ func _run_phase_step(delta: float) -> void:
         if mode == "idle":
             _end_run_phase(false)
         elif mode == "run" and x >= 0.93:
-            _clip(batter_a, ["bat_dive_to_crease"], false)
+            _clip(batter_a, ["bat_run_dive_crease" if randf() < 0.5 else "bat_dive_to_crease", "bat_dive_to_crease"], false)
             run_ph["legs"] = int(run_ph["legs"]) + 1
             _end_run_phase(false)
         elif mode == "back" and x <= 0.07:
@@ -2578,7 +2646,10 @@ func _end_run_phase(out: bool) -> void:
     for p in teams[bowl_side]["order"]:
         if _actor_of(bowl_side, p) == f:
             fname = String(p["name"])
-    stad.hit_stumps("bat" if randf() < 0.5 else "bowl")
+    var at_bat_end: bool = randf() < 0.5
+    stad.hit_stumps("bat" if at_bat_end else "bowl")
+    if at_bat_end:
+        _clip(keeper_a, ["keeper_run_out_stumps_hit"], false)
     _wicket("runout", fname, legs)
 
 
@@ -2612,6 +2683,9 @@ func _boundary(r: int) -> void:
         var dm: float = _six_distance()
         best_six = maxf(best_six, dm)
         mui.show_six(dm, best_six)
+    _clip(bowler_a, ["general_disappointed_head_down"], false)
+    if r == 6:
+        _clip(batter_a, ["general_celebrate_run"], false)
     var signal_clip: String = "umpire_signal_six" if r == 6 else "umpire_signal_four"
     _clip(ump_a, [signal_clip], false)
     _finish_ball({"runs": r, "boundary": true, "text": "SIX!" if r == 6 else "FOUR!", "legal": true})
@@ -2665,8 +2739,12 @@ func _wicket(kind: String, by: String = "", runs_before: int = 0) -> void:
         Sfx.play("ball_hits_stumps_bails")
     else:
         out_text = "c %s b %s" % [by, bn]
-    if kind != "lbw":
+    if kind == "runout":
+        _clip(ump_a, ["umpire_signal_review_T", "umpire_signal_out_finger"], false)
+    elif kind != "lbw":
         _clip(ump_a, ["umpire_signal_out_finger"], false)
+    if kind == "stumped":
+        _clip(keeper_a, ["keeper_stumping"], false)
     _finish_ball({"runs": 0, "wicket": true, "kind": kind, "text": "OUT! " + out_text, "out_text": out_text, "legal": true, "runs_before": runs_before})
 
 
@@ -2691,7 +2769,7 @@ func _finish_ball(r: Dictionary) -> void:
         inn["over_log"].append("Wd" if xr == 0 else "Wd+%d" % xr)
         inn["over_runs"] = int(inn["over_runs"]) + 1 + xr
         bs["wd"] = int(bs.get("wd", 0)) + 1
-        _clip(ump_a, ["umpire_signal_wide"], false)
+        _clip(ump_a, ["umpire_wide_arms_both_sides" if xr > 0 else "umpire_signal_wide", "umpire_signal_wide"], false)
     elif bool(r.get("noball", false)):
         bs["nb"] = int(bs.get("nb", 0)) + 1
         inn["runs"] = int(inn["runs"]) + 1
@@ -2770,6 +2848,8 @@ func _finish_ball(r: Dictionary) -> void:
     if no_ball:
         pass
     var lab: String = String(shot.get("final_label", "")) if (shot_used() and bat_side == "user") else ""
+    if bool(r.get("bye", false)) and runs > 0 and not is_w:
+        _clip(ump_a, ["umpire_signal_leg_bye" if bool(r.get("leg", false)) else "umpire_signal_bye"], false)
     mui.set_msg(msg, lab if not is_w else "")
     if is_w:
         _clip(batter_a, ["bat_bowled_reaction_v2" if String(r.get("kind", "")) == "bowled" else "", "bat_bowled_stumps_hit_reaction" if String(r.get("kind", "")) == "bowled" else ("bat_lbw_reaction" if String(r.get("kind", "")) == "lbw" else ("bat_run_out_fall" if String(r.get("kind", "")) == "runout" else "bat_caught_reaction"))], false)
@@ -2810,9 +2890,21 @@ func _result_step(delta: float) -> void:
         if not bool(throw_anim.get("thrown", false)) and float(throw_anim["t"]) >= 0.0:
             throw_anim["thrown"] = true
             var tf: Node3D = throw_anim.get("fielder")
-            if tf != null and tf != keeper_a:
-                var far: bool = Vector2(tf.position.x - to.x, tf.position.z - to.z).length() > 30.0
-                _clip(tf, ["field_throw_overarm" if far else "field_throw_flat_hard", "field_throw_overarm"], false, 1.1, 0.0, 0.05)
+            if tf != null:
+                var td: float = Vector2(tf.position.x - to.x, tf.position.z - to.z).length()
+                var tcl: Array = ["field_throw_flat_hard"]
+                if tf == keeper_a:
+                    tcl = ["keeper_throw_to_bowler"] if String(throw_anim.get("end", "k")) == "b" else []
+                elif tf == bowler_a:
+                    tcl = ["bowl_run_out_underarm_throw", "field_throw_underarm_quick"]
+                elif td > 45.0:
+                    tcl = ["field_relay_throw", "field_throw_overarm"]
+                elif td > 30.0:
+                    tcl = ["field_throw_overarm"]
+                elif td < 12.0:
+                    tcl = ["field_throw_underarm_quick", "field_throw_flat_hard"]
+                if not tcl.is_empty():
+                    _clip(tf, tcl, false, 1.1, 0.0, 0.05)
         ball_node.visible = true
         ball_node.position = from.lerp(to, f) + Vector3(0.0, sin(f * PI) * 2.0, 0.0)
         ball_shadow.visible = false
@@ -2927,7 +3019,7 @@ func _handle_wicket() -> void:
     var new_a = _actor_of(bat_side, order[nxt])
     # animate: dismissed batter walks off, the next one walks in from the pavilion
     out_a.rate = 0.0
-    _clip(out_a, ["general_walk"], true)
+    _clip(out_a, ["general_walk_off_dejected", "general_walk"], true)
     out_a.face_dir(Vector3(-1.0, 0.0, -0.3))
     new_a.remove_gear()
     _bat_gear(new_a)
@@ -3006,6 +3098,8 @@ func _over_complete() -> void:
     inn["over_runs"] = 0
     inn["over_log"] = []
     Sfx.play("umpire_whistle_over", -4.0)
+    _clip(ump_a, ["umpire_signal_over"], false)
+    _clip(ump_b, ["umpire_count_balls"], false)
     _swap_strike()
     mui.set_msg("End of over %d" % (int(inn["balls"]) / 6), "%s %d/%d" % [inn["code"], int(inn["runs"]), int(inn["wkts"])])
     await get_tree().create_timer(1.6, false).timeout
@@ -3015,6 +3109,7 @@ func _over_complete() -> void:
 
 func _innings_end() -> void:
     st = St.BREAK
+    _clip(ump_b, ["umpire_walk"], true)
     ball_node.visible = false
     mui.show_bowl_panel(false)
     marker.visible = false
