@@ -2098,6 +2098,8 @@ func _flight_step(delta: float) -> void:
     if ball.p.z >= BAT_Z and not ball_passed:
         ball_passed = true
         _ball_passes_batter()
+        if _body_hit():
+            return
     if ball.p.z >= STUMP_Z and ball_passed and st == St.FLIGHT:
         var hit: bool = absf(ball.p.x) < 0.17 and ball.p.y < 0.8
         if hit and not swung_hit():
@@ -2150,7 +2152,34 @@ func _is_wide() -> bool:
         return true
     # passed behind the batter (leg side, beyond his body line) without being played: also a wide
     var rel_leg: float = (x_at_bat - batter_a.position.x) * off_sign
-    return rel_leg < -0.1 and x_at_bat * off_sign < -0.3
+    return rel_leg < -0.3 and x_at_bat * off_sign < -0.3
+
+
+## An unplayed ball can strike the batter's pads / body. It then drops near him: dot, leg bye, or LBW.
+func _body_hit() -> bool:
+    if absf(x_at_bat - batter_a.position.x) > 0.3 or y_at_bat > 1.05 or y_at_bat < 0.0:
+        return false
+    if ball.v.z < 0.5 or randf() > 0.85:
+        return false
+    # where would it have gone? straight to the stumps?
+    var xs: float = x_at_bat + ball.v.x / ball.v.z * (10.06 - 8.84)
+    var in_line: bool = absf(xs) < 0.17 and y_at_bat < 0.75
+    var tgt_x: float = float(plan.get("target", Vector3.ZERO).x)
+    var pitched_leg: bool = tgt_x * off_sign < -0.11
+    Sfx.play("ball_hits_pad")
+    ball_node.visible = false
+    ball_shadow.visible = false
+    _clip(batter_a, ["bat_forward_block_pad_in_front", "bat_defensive_forward"], false, 1.0, 0.0, 0.05)
+    if in_line and not pitched_leg and randf() < 0.8:
+        _wicket("lbw")
+        return true
+    if no_ball:
+        _finish_ball({"runs": 0, "noball": true, "text": "NO BALL - hit the pad", "legal": false})
+    elif randf() < 0.4:
+        _finish_ball({"runs": 1, "bye": true, "text": "Hit the pad - 1 leg bye", "legal": true, "no_anim": false})
+    else:
+        _finish_ball({"runs": 0, "text": "Hit the pad - dot ball", "legal": true})
+    return true
 
 
 func _keeper_misses() -> void:
