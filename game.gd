@@ -1145,7 +1145,7 @@ func _move_marker_to(pos: Vector2) -> void:
     if g == null:
         return
     var gv: Vector3 = g
-    marker_pos = Vector3(clampf(gv.x, -1.45, 1.45), 0.03, clampf(gv.z, -5.0, 14.0))
+    marker_pos = Vector3(clampf(gv.x, -1.45, 1.45), 0.03, clampf(gv.z, -5.0, 17.0))
     _sync_land_pad()
     _update_preview()
 
@@ -1156,7 +1156,7 @@ func _cam_side() -> float:
 
 func _sync_land_pad() -> void:
     var vx: float = clampf(marker_pos.x / 1.45, -1.0, 1.0) * _cam_side()
-    var vy: float = clampf((marker_pos.z + 5.0) / 19.0 * 2.0 - 1.0, -1.0, 1.0)
+    var vy: float = clampf((marker_pos.z + 5.0) / 22.0 * 2.0 - 1.0, -1.0, 1.0)
     mui.land_pad.set_val(Vector2(vx, vy))
 
 
@@ -1164,7 +1164,7 @@ func _on_land_moved(v: Vector2) -> void:
     if st != St.WAIT or bowl_side != "user":
         return
     marker_pos.x = clampf(v.x * 1.45 * _cam_side(), -1.45, 1.45)
-    marker_pos.z = clampf(lerpf(-5.0, 14.0, (v.y + 1.0) * 0.5), -5.0, 14.0)
+    marker_pos.z = clampf(lerpf(-5.0, 17.0, (v.y + 1.0) * 0.5), -5.0, 17.0)
     _update_preview()
 
 
@@ -1348,6 +1348,12 @@ func _update_pitch_mini() -> void:
     pmini.queue_redraw()
 
 
+## Approximate height (m) at the batter's end of a ball that would land at z beyond the stumps:
+## low near the wicket base, up to the bails (0.71 m) and a little above at the far end.
+func _full_toss_height(z: float) -> float:
+    return clampf(2.2 * (z - 9.35) / (z + 10.0) * 1.25, 0.08, 0.95)
+
+
 func _length_name(z: float) -> String:
     if z > 9.4:
         return "FULL TOSS"
@@ -1435,7 +1441,7 @@ func _update_preview() -> void:
     var full_toss: bool = marker_pos.z > 9.4
     if full_toss:
         # a full toss never lands on the pitch: show an upright ring in the air in front of the stumps / batter
-        marker.position = Vector3(marker_pos.x, 0.85, 9.7)
+        marker.position = Vector3(marker_pos.x, _full_toss_height(marker_pos.z), 9.7)
         marker_mi.rotation_degrees = Vector3(90.0, 0.0, 0.0)
     else:
         marker.position = marker_pos
@@ -1457,7 +1463,7 @@ func _on_bowl_pressed() -> void:
     if spin:
         sx *= 0.7
     var tgt := Vector3(marker_pos.x + randfn(0.0, sx), 0.03, marker_pos.z + randfn(0.0, sz))
-    tgt.z = clampf(tgt.z, -5.0, 14.5)
+    tgt.z = clampf(tgt.z, -5.0, 17.5)
     var rnd: bool = mui.get_round()
     plan = {"speed": speed, "target": tgt, "swing": mui.get_swing(), "spin": mui.get_spin(), "round": rnd,
         "variation": spin and mui.get_swing() == 1, "force_nb": mui.is_no_ball()}
