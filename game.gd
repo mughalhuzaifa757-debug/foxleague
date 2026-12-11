@@ -2327,10 +2327,14 @@ func _clear_early_run() -> void:
     run_ph = {}
     throw_anim = {}
     mui.show_run_controls(false, false)
+    # the ball is dead (boundary / catch): the batters stop where they are and stop running on the spot
+    _clip(batter_a, ["general_idle"], true, 1.0, 0.0, 0.2)
+    _clip(nonstriker_a, ["general_idle"], true, 1.0, 0.0, 0.2)
 
 
 func _catch(f: Node3D) -> void:
-    _clear_early_run()
+    if not (free_hit or no_ball):
+        _clear_early_run()
     st = St.RESULT
     Sfx.play("ball_into_fielder_hands")
     ball_node.visible = false
@@ -2348,8 +2352,10 @@ func _catch(f: Node3D) -> void:
     elif h < 0.8:
         cn = "field_catch_low"
     _clip(f, [cn], false, 1.0, 0.0, 0.1)
-    if free_hit:
-        _finish_ball({"runs": 0, "text": "Caught but it's a free hit!", "legal": true})
+    if free_hit or no_ball:
+        # not out, but the ball is live: the batters may run (ICC) - the fielder now has the ball
+        mui.set_msg("Caught - but not out! Run if you can")
+        _fielded(f)
         return
     _wicket("caught", nm)
 
@@ -2611,10 +2617,21 @@ func _keeper_name() -> String:
     return String(order[0]["name"])
 
 
+## Bowled (or hit on the pad) on a free hit / no ball: not out, the ball runs on and the batters take byes.
+func _live_stumps_hit() -> void:
+    var roll: float = randf()
+    var r: int = 0 if roll < 0.4 else (1 if roll < 0.75 else (2 if roll < 0.93 else 3))
+    var t: String = "Bowled - but not out! " + ("No runs" if r == 0 else "%d bye%s" % [r, "" if r == 1 else "s"])
+    _finish_ball({"runs": r, "bye": r > 0, "text": t, "legal": not no_ball})
+
+
 func _wicket(kind: String, by: String = "", runs_before: int = 0) -> void:
     st = St.RESULT
     var out_text: String = ""
     var bn: String = String(cur_bowler["name"])
+    if (no_ball or free_hit) and (kind == "bowled" or kind == "lbw"):
+        _live_stumps_hit()
+        return
     if no_ball and kind != "runout":
         _finish_ball({"runs": 0, "noball": true, "text": "NO BALL - not out!", "legal": false})
         return
