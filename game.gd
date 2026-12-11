@@ -2399,6 +2399,7 @@ func _catch(f: Node3D) -> void:
         nm = "†" + String(_player_of(bowl_side, f)["name"])
     elif f == bowler_a:
         nm = String(cur_bowler["name"])
+    _stop_chasers(f)
     var moved: float = Vector2(f.position.x - ball.p.x, f.position.z - ball.p.z).length()
     var side_dx: float = ball.p.x - f.position.x
     f.position = Vector3(ball.p.x, 0.0, ball.p.z)
@@ -2424,8 +2425,22 @@ func _catch(f: Node3D) -> void:
     _wicket("caught", nm)
 
 
+## The ball has been fielded: everyone else stops chasing and drops back to the ready stance.
+func _stop_chasers(keep: Node3D) -> void:
+    var all: Array = fielders.duplicate()
+    all.append(bowler_a)
+    all.append(keeper_a)
+    for o in all:
+        var oa: Node3D = o
+        if oa != null and oa != keep and oa.clip_name == "field_run_chase":
+            _clip(oa, ["field_ready_stance", "general_idle"], true, 1.0, 0.0, 0.2)
+    chaser = null
+    second_chaser = null
+
+
 ## Fielder gets to the ball: a dive for a fast one far away, a slide for a medium one, otherwise a normal pickup.
 func _pickup(f: Node3D) -> void:
+    _stop_chasers(f)
     var moved: float = Vector2(f.position.x - ball.p.x, f.position.z - ball.p.z).length()
     var sp: float = Vector2(ball.v.x, ball.v.z).length()
     var dx: float = ball.p.x - f.position.x
