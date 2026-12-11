@@ -299,7 +299,17 @@ func set_hint(t: String) -> void:
 
 
 func set_speed(t: String) -> void:
-    lbl_speed.text = t
+    lbl_speed.visible = false
+    if t != "":
+        sbar.show_speed(t)
+
+
+func show_six(d: float, best: float) -> void:
+    sbar.show_six(d, best)
+
+
+func hide_six() -> void:
+    sbar.hide_six()
 
 
 func show_bowl_panel(v: bool) -> void:

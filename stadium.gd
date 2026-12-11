@@ -293,6 +293,20 @@ func _build_ground() -> void:
     ri.position = Vector3(0.0, 0.05, 0.0)
     add_child(ri)
 
+    # ICC: 30-yard (27.43 m) fielding circle, and a painted boundary line just inside the rope
+    for rr in [[27.43, 0.09, Color(0.9, 0.95, 0.85)], [BOUNDARY - 0.9, 0.12, Color(1, 1, 1)]]:
+        var cm := TorusMesh.new()
+        cm.inner_radius = float(rr[0]) - float(rr[1])
+        cm.outer_radius = float(rr[0]) + float(rr[1])
+        cm.rings = 96
+        cm.ring_segments = 3
+        var cmi := MeshInstance3D.new()
+        cmi.mesh = cm
+        cmi.material_override = _mat(rr[2])
+        cmi.position = Vector3(0.0, 0.02, 0.0)
+        cmi.scale = Vector3(1.0, 0.05, 1.0)
+        add_child(cmi)
+
     var pm := PlaneMesh.new()
     pm.size = Vector2(3.05, 22.4)
     var pmat := ShaderMaterial.new()

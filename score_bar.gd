@@ -19,6 +19,9 @@ var chase_box: PanelContainer
 var lbl_bowler: Label
 var lbl_fig: Label
 var dots: Control
+var dist_meter: Control
+var speed_panel: PanelContainer
+var speed_lbl: Label
 
 
 class Dots extends Control:
@@ -75,6 +78,39 @@ class Dots extends Control:
                 var pill := Rect2(c.x - ts.x * 0.5 - 3.0, 0.0, ts.x + 6.0, 13.0)
                 draw_rect(pill, col)
                 draw_string(f, Vector2(pill.position.x + 3.0, 10.5), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.08, 0.03, 0.2))
+
+
+class DistMeter extends Control:
+    var d: float = 0.0
+    var best: float = 0.0
+    var rope: float = 62.0
+    var top: float = 130.0
+
+    func _init() -> void:
+        custom_minimum_size = Vector2(230, 56)
+
+    func _draw() -> void:
+        var f: Font = ThemeDB.fallback_font
+        draw_rect(Rect2(0, 0, size.x, size.y), Color(0.08, 0.03, 0.25, 0.92))
+        draw_rect(Rect2(0, 0, 5, size.y), Color(1.0, 0.8, 0.2))
+        draw_string(f, Vector2(12, 24), "SIX", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.8, 0.2))
+        var t: String = "%d m" % int(roundf(d))
+        draw_string(f, Vector2(58, 26), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color(1, 1, 1))
+        if best > 0.0:
+            draw_string(f, Vector2(size.x - 86, 20), "BEST %d" % int(roundf(best)), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 0.7))
+        var bx: float = 12.0
+        var bw: float = size.x - 24.0
+        var by: float = size.y - 14.0
+        draw_rect(Rect2(bx, by, bw, 7), Color(1, 1, 1, 0.18))
+        var fw: float = bw * clampf(d / top, 0.0, 1.0)
+        var col: Color = Color(0.3, 0.85, 0.45) if d < 80.0 else (Color(1.0, 0.8, 0.2) if d < 100.0 else Color(1.0, 0.35, 0.35))
+        draw_rect(Rect2(bx, by, fw, 7), col)
+        var rx: float = bx + bw * rope / top
+        draw_rect(Rect2(rx - 1, by - 4, 2, 15), Color(1, 1, 1))
+        draw_string(f, Vector2(rx - 10, by - 6), "ROPE", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 1, 1, 0.7))
+        if best > 0.0:
+            var px: float = bx + bw * clampf(best / top, 0.0, 1.0)
+            draw_rect(Rect2(px - 1, by - 4, 2, 15), Color(1.0, 0.8, 0.2, 0.9))
 
 
 func _style(col: Color, r: int = 8) -> StyleBoxFlat:
@@ -204,7 +240,44 @@ func build() -> void:
     wv.add_child(dots)
     logo_b = _logo()
     row.add_child(logo_b)
+    # ball speed badge above the bowler's panel, six distance meter above the batters' panel
+    speed_panel = PanelContainer.new()
+    speed_panel.add_theme_stylebox_override("panel", _style(Color(0.08, 0.03, 0.25, 0.92), 4))
+    speed_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    speed_panel.anchor_left = 1.0
+    speed_panel.anchor_right = 1.0
+    speed_panel.offset_right = -72.0
+    speed_panel.offset_left = -240.0
+    speed_panel.offset_top = -40.0
+    speed_panel.offset_bottom = -4.0
+    speed_lbl = _lbl(24, Color(1.0, 0.9, 0.4))
+    speed_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    speed_panel.add_child(speed_lbl)
+    speed_panel.visible = false
+    add_child(speed_panel)
+    dist_meter = DistMeter.new()
+    dist_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    dist_meter.position = Vector2(72.0, -62.0)
+    dist_meter.size = Vector2(230.0, 56.0)
+    dist_meter.visible = false
+    add_child(dist_meter)
     visible = false
+
+
+func show_speed(t: String) -> void:
+    speed_lbl.text = "BALL  " + t
+    speed_panel.visible = t != ""
+
+
+func show_six(d: float, best: float) -> void:
+    dist_meter.set("d", d)
+    dist_meter.set("best", best)
+    dist_meter.visible = true
+    dist_meter.queue_redraw()
+
+
+func hide_six() -> void:
+    dist_meter.visible = false
 
 
 func set_data(d: Dictionary) -> void:

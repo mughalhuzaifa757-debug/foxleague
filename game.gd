@@ -102,6 +102,8 @@ var press_pos := Vector2.ZERO
 var result_timer: float = 0.0
 var result_data: Dictionary = {}
 var run_anim: Dictionary = {}
+var hit_origin := Vector3.ZERO
+var best_six: float = 0.0
 var celebrate_clip: String = ""
 var walk_anim: Dictionary = {}
 var ball_settled: bool = true
@@ -1501,6 +1503,7 @@ func _bot_bowl_plan() -> void:
 
 
 func _start_delivery() -> void:
+    mui.hide_six()
     celebrate_clip = ""
     mui.show_run_controls(false, false)
     _walk_finish()
@@ -1908,9 +1911,9 @@ func _apply_shot_at_contact() -> void:
     ball.v = dir * spd + Vector3(0.0, up, 0.0)
     shot["final_label"] = label
     hit_time = 0.0
+    hit_origin = ball.p
     st = St.PLAY
     mui.set_msg(label)
-    mui.set_speed("")
     _start_chase()
     if bat_side == "user":
         # the RUN button is available the instant the ball leaves the bat (edges included)
@@ -2563,6 +2566,21 @@ func _end_run_phase(out: bool) -> void:
     _wicket("runout", fname, legs)
 
 
+## Carry of a six: horizontal distance from the bat to where the ball would first land (gravity and drag, same as the game's ball).
+func _six_distance() -> float:
+    var p: Vector3 = ball.p
+    var v: Vector3 = ball.v
+    for i in 400:
+        v.y -= 9.81 * 0.02
+        var sp: float = v.length()
+        if sp > 0.01:
+            v -= v / sp * (0.0069 * sp * sp * 0.02)
+        p += v * 0.02
+        if p.y <= 0.05 and v.y < 0.0:
+            break
+    return clampf(Vector2(p.x - hit_origin.x, p.z - hit_origin.z).length(), 55.0, 140.0)
+
+
 func _boundary(r: int) -> void:
     _clear_early_run()
     st = St.RESULT
@@ -2574,6 +2592,10 @@ func _boundary(r: int) -> void:
         Sfx.play("crowd_roar_six", -2.0)
     else:
         Sfx.play("crowd_cheer_four", -2.0)
+    if r == 6:
+        var dm: float = _six_distance()
+        best_six = maxf(best_six, dm)
+        mui.show_six(dm, best_six)
     var signal_clip: String = "umpire_signal_six" if r == 6 else "umpire_signal_four"
     _clip(ump_a, [signal_clip], false)
     _finish_ball({"runs": r, "boundary": true, "text": "SIX!" if r == 6 else "FOUR!", "legal": true})
