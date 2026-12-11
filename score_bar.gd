@@ -25,13 +25,13 @@ class Dots extends Control:
     var vals: Array = []
 
     func _init() -> void:
-        custom_minimum_size = Vector2(260, 36)
+        custom_minimum_size = Vector2(260, 38)
 
     func _draw() -> void:
         var f: Font = ThemeDB.fallback_font
         var start: int = maxi(vals.size() - 6, 0)
         for i in 6:
-            var c := Vector2(14.0 + i * 30.0, 22.0)
+            var c := Vector2(16.0 + i * 32.0, 24.0)
             var idx: int = start + i
             if idx >= vals.size():
                 draw_arc(c, 11.0, 0.0, TAU, 24, Color(1, 1, 1, 0.55), 2.0)
@@ -71,8 +71,10 @@ class Dots extends Control:
             var sz: Vector2 = f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15)
             draw_string(f, Vector2(c.x - sz.x * 0.5, c.y + 5.5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, txt)
             if tag != "":
-                var ts: Vector2 = f.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
-                draw_string(f, Vector2(c.x - ts.x * 0.5, 8.5), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col)
+                var ts: Vector2 = f.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+                var pill := Rect2(c.x - ts.x * 0.5 - 3.0, 0.0, ts.x + 6.0, 13.0)
+                draw_rect(pill, col)
+                draw_string(f, Vector2(pill.position.x + 3.0, 10.5), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.08, 0.03, 0.2))
 
 
 func _style(col: Color, r: int = 8) -> StyleBoxFlat:

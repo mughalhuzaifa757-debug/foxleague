@@ -2139,6 +2139,14 @@ func _ball_passes_batter() -> void:
         _clip(batter_a, ["bat_leave_alone"], false, 1.0, 0.0, 0.1)
 
 
+func _is_wide() -> bool:
+    if absf(x_at_bat) > WIDE_X or y_at_bat > 2.3:
+        return true
+    # passed behind the batter (leg side, beyond his body line) without being played: also a wide
+    var rel_leg: float = (x_at_bat - batter_a.position.x) * off_sign
+    return rel_leg < -0.1 and x_at_bat * off_sign < -0.3
+
+
 func _keeper_misses() -> void:
     # the ball is too wide or too high for the keeper: it runs away for byes (or wide + runs)
     var spd: float = Vector2(ball.v.x, ball.v.z).length()
@@ -2146,7 +2154,7 @@ func _keeper_misses() -> void:
     var extra: int = 4 if boundary else (2 if spd >= 12.0 else 1)
     var kdx: float = ball.p.x - keeper_a.position.x
     _clip(keeper_a, ["keeper_dive_catch_right" if kdx > 0.0 else "keeper_dive_catch_left"], false)
-    var wide: bool = (absf(x_at_bat) > WIDE_X or y_at_bat > 2.3) and not free_hit_blocked()
+    var wide: bool = _is_wide() and not free_hit_blocked()
     miss_roll = boundary
     if not boundary:
         ball_node.visible = false
@@ -2175,7 +2183,7 @@ func _keeper_takes() -> void:
         _clip(keeper_a, [info[0] if ball.p.y > 0.6 else info[1]], false)
     # ICC T20: wide if it passes beyond the wide line (either side, including down the leg side past the batter)
     # or above head height and the bat does not touch it (a swing and a miss is still a wide). A ball hit or edged is always legal.
-    var wide: bool = absf(x_at_bat) > WIDE_X or y_at_bat > 2.3
+    var wide: bool = _is_wide()
     if advance_on and bat_side == "user" and not wide and not no_ball and absf(x_at_bat) < 0.8 and keeper_a.position.z < 12.5:
         var stump_p: float = 0.55 if bool(delivery_info.get("spin", false)) else 0.22
         if randf() < stump_p:
