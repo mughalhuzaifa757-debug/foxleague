@@ -30,6 +30,9 @@ jobs:
             cp -r /root/.config/godot ~/.config/
           fi
 
+      - name: Stamp the build number
+        run: sed -i "s/const BUILD_NO := 0/const BUILD_NO := ${{ github.run_number }}/" settings.gd
+
       - name: Import the project and check the scripts
         run: |
           godot --headless --editor --quit 2>&1 | tee import.log || true

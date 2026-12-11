@@ -3,6 +3,7 @@ extends Node
 
 signal settings_changed
 
+const BUILD_NO := 0   # stamped with the release number by the build
 const SAVE_PATH := "user://fox_settings.cfg"
 const PRESET_NAMES := ["Low", "Medium", "High"]
 const CAM_NAMES := ["Broadcast (behind bowler)", "Behind batter", "Side on", "Stump cam (low)"]

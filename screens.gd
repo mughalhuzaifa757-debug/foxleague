@@ -92,7 +92,7 @@ func _build_menu() -> void:
     panels["menu"] = d["panel"]
     var box: VBoxContainer = d["box"]
     box.add_child(UI.label("FOX League", 46, UI.ACCENT))
-    box.add_child(UI.label("Build 2 - full T20 match", 22))
+    box.add_child(UI.label("Build 2 - full T20 match   (APK build %d)" % Settings.BUILD_NO, 22))
     lbl_bench = UI.wrap_label("", 20, 540.0)
     box.add_child(lbl_bench)
     btn_resume = UI.button("Resume match", func(): resume_match.emit(), 540.0, 66.0)
