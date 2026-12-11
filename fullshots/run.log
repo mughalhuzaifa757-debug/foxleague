@@ -1,0 +1,191 @@
+Godot Engine v4.3.stable.official.77dcf97d8 - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:360)
+OpenGL API 4.5 (Core Profile) Mesa 23.2.1-1ubuntu3.1~22.04.4 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 15.0.7, 256 bits)
+
+[FOX] Assets loaded: 50 characters, 115 clips, 12 hand poses.
+[FOX] sounds loaded: 24
+[FULL] inn2 over 0: 0/0 extras 0 bowler=- keeper_z=17.0 outside=3/2 t=11s
+[AUTOTEST] shot bat_ui
+[FULL] EARLY RUN pressed in play
+[AUTOTEST] shot run_mini
+[FULL] RUN pressed legs=1
+[FULL] EARLY RUN pressed in play
+[FULL] RUN pressed legs=1
+[FULL] EARLY RUN pressed in play
+[FULL] RUN pressed legs=1
+[FULL] EARLY RUN pressed in play
+[FULL] RUN pressed legs=1
+[FULL] EARLY RUN pressed in play
+[FULL] RUN pressed legs=1
+[FULL] RUN pressed legs=0
+[FULL] inn2 over 1: 13/2 extras 0 bowler=lao keeper_z=11.0 outside=2/2 t=143s
+[FULL] EARLY RUN pressed in play
+[FULL] RUN pressed legs=1
+[FULL] EARLY RUN pressed in play
+[FULL] RESUME test: loading saved match
+[AUTOTEST] shot resumed
+[FULL] EARLY RUN pressed in play
+[FULL] RUN pressed legs=1
+[FULL] EARLY RUN pressed in play
+[FULL] RUN pressed legs=1
+[FULL] CANCEL pressed
+[FULL] RUN pressed legs=1
+[FULL] CANCEL pressed
+[FULL] RUN pressed legs=1
+[FULL] EARLY RUN pressed in play
+[FULL] RUN pressed legs=1
+[FULL] CANCEL pressed
+[FULL] EARLY RUN pressed in play
+[FULL] RUN pressed legs=1
+[FULL] inn2 over 2: 30/5 extras 0 bowler=lafast keeper_z=22.0 outside=2/5 t=286s
+[FULL] EARLY RUN pressed in play
+[FULL] CANCEL pressed
+[FULL] RUN pressed legs=0
+[FULL] CANCEL pressed
+[FULL] RUN pressed legs=0
+[FULL] EARLY RUN pressed in play
+[FULL] CANCEL pressed
+[FULL] RUN pressed legs=0
+[FULL] EARLY RUN pressed in play
+[FULL] CANCEL pressed
+[FULL] RUN pressed legs=0
+[FULL] CANCEL pressed
+[FULL] RUN pressed legs=0
+[FULL] EARLY RUN pressed in play
+[FULL] CANCEL pressed
+[FULL] RUN pressed legs=0
+[FULL] RUN pressed legs=1
+[FULL] EARLY RUN pressed in play
+[FULL] CANCEL pressed
+[FULL] RUN pressed legs=0
+[FULL] CANCEL pressed
+[FULL] RUN pressed legs=0
+[FULL] inn2 over 3: 39/8 extras 0 bowler=fast keeper_z=22.0 outside=3/5 t=441s
+[AUTOTEST] shot over_3
+[FULL] EARLY RUN pressed in play
+[FULL] CANCEL pressed
+[FULL] RUN pressed legs=0
+[FULL] RUN pressed legs=1
+[FULL] CANCEL pressed
+[FULL] RUN pressed legs=1
+[FULL] EARLY RUN pressed in play
+[FULL] EARLY RUN pressed in play
+[FULL] CANCEL pressed
+[FULL] EARLY RUN pressed in play
+[FULL] CANCEL pressed
+[FULL] RUN pressed legs=0
+[FULL] EARLY RUN pressed in play
+[FULL] RUN pressed legs=1
+[FULL] inn2 over 4: 49/10 extras 3 bowler=legspin keeper_z=11.0 outside=5/5 t=582s
+[AUTOTEST] shot innings_break
+[FULL] inn3 over 0: 0/0 extras 0 bowler=- keeper_z=17.0 outside=3/2 t=589s
+[AUTOTEST] shot bowler_pick
+[AUTOTEST] shot bowl_ui
+[FULL] inn3 over 1: 25/1 extras 0 bowler=offspin keeper_z=11.0 outside=2/2 t=685s
+[FULL] inn3 over 2: 33/2 extras 0 bowler=medfast keeper_z=17.0 outside=2/5 t=775s
+[FULL] inn3 over 3: 35/4 extras 1 bowler=legspin keeper_z=11.0 outside=3/5 t=878s
+[AUTOTEST] shot over_3
+[FULL] inn3 over 4: 41/5 extras 1 bowler=lao keeper_z=11.0 outside=5/5 t=963s
+[FULL] inn3 over 5: 53/6 extras 3 bowler=lafast keeper_z=22.0 outside=5/5 t=1083s
+[AUTOTEST] shot summary_real
+[FULL] RESULT: Karachi won by 4 wickets (0 balls left)
+[FULL] SCORECARD
+=== Lahore  49/10  (4.0 overs) ===
+Rizwan Shah  run out (Shoaib Khan)   3 (3)  4x0  6x0
+Fahad Shah  run out (Faisal Shah)   1 (1)  4x0  6x0
+Asad Hashmi  run out (Noman Niazi)   10 (4)  4x2  6x0
+Kamran Siddiqui  run out (Faisal Shah)   1 (1)  4x0  6x0
+Asad Malik  c Shoaib Khan b Fahad Bhatti   0 (1)  4x0  6x0
+Kamran Mirza  c Farhan Mirza b Fahad Bhatti   16 (4)  4x1  6x2
+Arslan Rana  run out (Shoaib Khan)   0 (1)  4x0  6x0
+Omer Rana  run out (Talha Ahmed)   6 (2)  4x0  6x1
+Yasir Baig  run out (Shoaib Khan)   9 (6)  4x1  6x0
+Zain Shah  run out (Fahad Bhatti)   0 (1)  4x0  6x0
+Rehan Qureshi  not out   0 (0)  4x0  6x0
+Extras: 3
+Bowling (Karachi):
+Noman Niazi  1.0-0-13-0
+Fahad Bhatti  1.0-0-17-2
+Shoaib Khan  1.0-0-9-0
+Junaid Hashmi  1.0-0-10-0
+Fall of wickets: 3-1 (Fahad Shah, 0.2), 13-2 (Asad Hashmi, 1.0), 14-3 (Kamran Siddiqui, 1.1), 14-4 (Asad Malik, 1.2), 30-5 (Kamran Mirza, 2.0), 31-6 (Arslan Rana, 2.2), 37-7 (Omer Rana, 2.4), 39-8 (Rizwan Shah, 3.0), 48-9 (Zain Shah, 3.5), 49-10 (Yasir Baig, 4.0)
+
+=== Karachi  53/6  (5.0 overs) ===
+Daniyal Rana  c Kamran Mirza b Asad Malik   6 (2)  4x0  6x1
+Noman Abbasi  c Asad Hashmi b Omer Rana   6 (2)  4x0  6x1
+Talha Ahmed  c Kamran Mirza b Kamran Mirza   17 (8)  4x2  6x1
+Farhan Mirza  c Rehan Qureshi b Zain Shah   5 (6)  4x1  6x0
+Faisal Shah  c Fahad Shah b Omer Rana   0 (1)  4x0  6x0
+Shahid Awan  c Omer Rana b Yasir Baig   6 (6)  4x1  6x0
+Hamza Javed  not out   0 (1)  4x0  6x0
+Fahad Bhatti  not out   10 (5)  4x2  6x0
+Extras: 3
+Bowling (Lahore):
+Asad Malik  1.0-0-25-1
+Kamran Mirza  1.0-0-8-1
+Omer Rana  1.0-0-2-2
+Yasir Baig  1.0-0-6-1
+Zain Shah  1.0-0-12-1
+Fall of wickets: 6-1 (Daniyal Rana, 0.2), 29-2 (Talha Ahmed, 1.5), 33-3 (Noman Abbasi, 2.1), 33-4 (Faisal Shah, 2.2), 41-5 (Shahid Awan, 3.5), 42-6 (Farhan Mirza, 4.1)
+
+[FULL] finished bowled=33 swings=29 total_s=1088
+WARNING: 2 RIDs of type "CanvasItem" were leaked.
+     at: _free_rids (servers/rendering/renderer_canvas_cull.cpp:2485)
+ERROR: 26 RID allocations of type 'N5GLES37TextureE' were leaked at exit.
+ERROR: Texture with GL ID of 113: leaked 699050 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 114: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 115: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 118: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 120: leaked 524288 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 121: leaked 524288 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 181: leaked 524288 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 185: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 186: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 187: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 188: leaked 524288 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 189: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 190: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 191: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 192: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 193: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 194: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 195: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 196: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 208: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 209: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 218: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 223: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 225: leaked 524288 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 226: leaked 699050 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: Texture with GL ID of 243: leaked 174762 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:79)
+ERROR: 42 RID allocations of type 'PN18TextServerAdvanced22ShapedTextDataAdvancedE' were leaked at exit.
+ERROR: 1 RID allocations of type 'PN18TextServerAdvanced12FontAdvancedE' were leaked at exit.
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2284)
