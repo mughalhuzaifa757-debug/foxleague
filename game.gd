@@ -3002,6 +3002,7 @@ func _after_ball() -> void:
     if ball_settled:
         return
     ball_settled = true
+    run_anim = {}
     var r: Dictionary = result_data
     var runs: int = int(r.get("runs", 0))
     var legal: bool = bool(r.get("legal", true))
@@ -3035,6 +3036,7 @@ func _swap_strike() -> void:
 
 
 func _fix_positions() -> void:
+    run_anim = {}
     _put_batter()
     _put_nonstriker(rel_x)
     nonstriker_a.rate = 0.1
