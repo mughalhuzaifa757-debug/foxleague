@@ -278,6 +278,14 @@ func _build_teams() -> void:
     var oi: int = int(cfg["opp_team"])
     teams["user"] = _team_dict(ui, cfg["user_order"])
     teams["opp"] = _team_dict(oi, cfg["opp_order"])
+    # two similar shirt colours are hard to tell apart on the field: the opponent wears its second colour instead
+    var c_user: Color = teams["user"]["c1"]
+    var c_opp: Color = teams["opp"]["c1"]
+    var dist: float = absf(c_user.r - c_opp.r) + absf(c_user.g - c_opp.g) + absf(c_user.b - c_opp.b)
+    if dist < 0.6:
+        var keep: Color = teams["opp"]["c1"]
+        teams["opp"]["c1"] = teams["opp"]["c2"]
+        teams["opp"]["c2"] = keep
 
 
 func _team_dict(i: int, order: Array) -> Dictionary:
@@ -1061,6 +1069,7 @@ func _prepare_bowler_actor() -> void:
 
 
 func _next_ball_ready() -> void:
+    _enforce_crease()
     st = St.WAIT
     mui.show_run_controls(false, false)
     _save_match()
@@ -1509,7 +1518,22 @@ func _bot_bowl_plan() -> void:
         plan["swing"] = 1 if plan["variation"] else 0
 
 
+## Safety net: before every ball the striker must stand at the batting end and the non-striker at the bowler's end.
+func _enforce_crease() -> void:
+    if not run_ph.is_empty() or not walk_anim.is_empty():
+        return
+    var bad: bool = batter_a == null or nonstriker_a == null
+    if not bad:
+        bad = batter_a.position.z < 5.0 or nonstriker_a.position.z > -5.0 or not batter_a.visible or not nonstriker_a.visible
+    if bad:
+        print("[FIX] batters were not at their ends - repositioned")
+        _fix_positions()
+        batter_a.visible = true
+        nonstriker_a.visible = true
+
+
 func _start_delivery() -> void:
+    _enforce_crease()
     _clip(ump_b, ["umpire_idle"], true)
     if free_hit:
         _clip(ump_a, ["umpire_signal_free_hit"], false)
