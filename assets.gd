@@ -164,6 +164,23 @@ func tint(root: Node, c1: Color, c2: Color, is_char: bool) -> void:
             mi.set_surface_override_material(i, dup)
 
 
+const SKIN_TONES := [Color(1.55, 1.4, 1.3), Color(1.35, 1.22, 1.12), Color(1.15, 1.07, 1.02), Color(1.0, 1.0, 1.0), Color(0.75, 0.7, 0.7), Color(0.5, 0.47, 0.5)]
+
+
+## Shift the one realistic head/body toward the player's skin tone.
+func tone_skin(root: Node, tone: int) -> void:
+    var list: Array = []
+    all_meshes(root, list)
+    for mi in list:
+        var mesh: Mesh = mi.mesh
+        if mesh == null:
+            continue
+        for i in mesh.get_surface_count():
+            var m: Material = mi.get_surface_override_material(i)
+            if m is StandardMaterial3D and m.resource_name == "skin":
+                (m as StandardMaterial3D).albedo_color = SKIN_TONES[clampi(tone, 0, SKIN_TONES.size() - 1)]
+
+
 func gear_node(file_name: String, c1: Color, c2: Color) -> Node3D:
     if not misc_index.has(file_name):
         return null
@@ -184,13 +201,22 @@ func make_actor(char_index: int, c1: Color, c2: Color, opts: Dictionary = {}) ->
         return actor
     var ci: int = clampi(char_index, 0, char_info.size() - 1)
     var fn: String = "char_%02d.glb" % (ci + 1)
+    var new_body: bool = false
+    var lod_fn: String = "fox_%s.glb" % String(opts.get("lod", "s"))
+    if chars_index.has(lod_fn):
+        fn = lod_fn
+        new_body = true
     var scene: Node = load_glb(_entry(chars_file, chars_index, chars_base, fn))
     if scene == null:
         note("Could not build " + fn)
         actor.build_fallback(c1)
         return actor
     tint(scene, c1, c2, true)
-    actor.setup(scene, float(char_info[ci].get("height", 1.75)))
+    var ch: float = float(char_info[ci].get("height", 1.75))
+    if new_body:
+        tone_skin(scene, int(char_info[ci].get("skinTone", 3)))
+        scene.scale = Vector3.ONE * (ch / 1.684)
+    actor.setup(scene, ch)
     if opts.get("left_handed", false):
         actor.scale = Vector3(-1.0, 1.0, 1.0)
     for g in opts.get("gear", []):

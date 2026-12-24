@@ -37,7 +37,7 @@ func show_player(char_index: int, c1: Color, c2: Color, left: bool) -> void:
     if actor != null:
         actor.queue_free()
         actor = null
-    actor = Assets.make_actor(char_index, c1, c2, {"left_handed": left})
+    actor = Assets.make_actor(char_index, c1, c2, {"left_handed": left, "lod": "m"})
     vp.add_child(actor)
     actor.rotation.y = 0.35
     if actor.has_method("play"):

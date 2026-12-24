@@ -2,6 +2,10 @@ extends Node3D
 ## A cricketer: skinned model + custom animation player (plays packed clips on the 51-bone rig).
 
 const REF_HIPS := 0.895
+## New realistic body: real anatomical bone names. The 21 animation channels drive chains of bones.
+const ANAT_CHAINS := {"hips":[["Sacrum",1]],"spine":[["Vertebra_L5",0.2],["Vertebra_L4",0.2],["Vertebra_L3",0.2],["Vertebra_L2",0.2],["Vertebra_L1",0.2]],"chest":[["Vertebra_T12",0.111111],["Vertebra_T11",0.111111],["Vertebra_T10",0.111111],["Vertebra_T9",0.111111],["Vertebra_T8",0.111111],["Vertebra_T7",0.111111],["Vertebra_T6",0.111111],["Vertebra_T5",0.111111],["Vertebra_T4",0.111111]],"neck":[["Vertebra_C7",0.2],["Vertebra_C6",0.2],["Vertebra_C5",0.2],["Vertebra_C4",0.2],["Vertebra_C3",0.2]],"head":[["Vertebra_C2",0.5],["Vertebra_C1",0.5]],"leftShoulder":[["Clavicle_L",1]],"leftUpperArm":[["Humerus_L",1]],"leftForearm":[["Radius_L",1],["Ulna_L",0.5]],"leftHand":[["Capitate_L",1],["Hamate_L",1],["Trapezium_L",1],["Trapezoid_L",1],["Scaphoid_L",0.5],["Lunate_L",0.5],["Triquetrum_L",0.5],["Pisiform_L",0.5]],"leftUpperLeg":[["HipBone_L",0.35],["Femur_L",0.65]],"leftLowerLeg":[["Tibia_L",1],["Patella_L",0.5]],"leftFoot":[["Talus_L",1]],"leftToe":[["Toe_Hallux_Proximal_Phalanx_L",1],["Toe_Second_Proximal_Phalanx_L",1],["Toe_Third_Proximal_Phalanx_L",1],["Toe_Fourth_Proximal_Phalanx_L",1],["Toe_Fifth_Proximal_Phalanx_L",1]],"rightShoulder":[["Clavicle_R",1]],"rightUpperArm":[["Humerus_R",1]],"rightForearm":[["Radius_R",1],["Ulna_R",0.5]],"rightHand":[["Capitate_R",1],["Hamate_R",1],["Trapezium_R",1],["Trapezoid_R",1],["Scaphoid_R",0.5],["Lunate_R",0.5],["Triquetrum_R",0.5],["Pisiform_R",0.5]],"rightUpperLeg":[["HipBone_R",0.35],["Femur_R",0.65]],"rightLowerLeg":[["Tibia_R",1],["Patella_R",0.5]],"rightFoot":[["Talus_R",1]],"rightToe":[["Toe_Hallux_Proximal_Phalanx_R",1],["Toe_Second_Proximal_Phalanx_R",1],["Toe_Third_Proximal_Phalanx_R",1],["Toe_Fourth_Proximal_Phalanx_R",1],["Toe_Fifth_Proximal_Phalanx_R",1]]}
+const ANAT_FINGERS := {"leftThumb1":"Metacarpal_1_L","leftThumb2":"Thumb_Proximal_Phalanx_L","leftThumb3":"Thumb_Distal_Phalanx_L","leftIndex1":"Index_Proximal_Phalanx_L","leftIndex2":"Index_Middle_Phalanx_L","leftIndex3":"Index_Distal_Phalanx_L","leftMiddle1":"Middle_Proximal_Phalanx_L","leftMiddle2":"Middle_Middle_Phalanx_L","leftMiddle3":"Middle_Distal_Phalanx_L","leftRing1":"Ring_Proximal_Phalanx_L","leftRing2":"Ring_Middle_Phalanx_L","leftRing3":"Ring_Distal_Phalanx_L","leftPinky1":"Little_Proximal_Phalanx_L","leftPinky2":"Little_Middle_Phalanx_L","leftPinky3":"Little_Distal_Phalanx_L","rightThumb1":"Metacarpal_1_R","rightThumb2":"Thumb_Proximal_Phalanx_R","rightThumb3":"Thumb_Distal_Phalanx_R","rightIndex1":"Index_Proximal_Phalanx_R","rightIndex2":"Index_Middle_Phalanx_R","rightIndex3":"Index_Distal_Phalanx_R","rightMiddle1":"Middle_Proximal_Phalanx_R","rightMiddle2":"Middle_Middle_Phalanx_R","rightMiddle3":"Middle_Distal_Phalanx_R","rightRing1":"Ring_Proximal_Phalanx_R","rightRing2":"Ring_Middle_Phalanx_R","rightRing3":"Ring_Distal_Phalanx_R","rightPinky1":"Little_Proximal_Phalanx_R","rightPinky2":"Little_Middle_Phalanx_R","rightPinky3":"Little_Distal_Phalanx_R"}
+const ANAT_ATTACH := {"rightHand":"Capitate_R","leftHand":"Capitate_L","head":"Occipital","leftLowerLeg":"Tibia_L","rightLowerLeg":"Tibia_R","leftUpperLeg":"Femur_L","rightUpperLeg":"Femur_R","chest":"Vertebra_T7"}
 
 var skel: Skeleton3D = null
 var pivot: Node3D = null
@@ -26,6 +30,8 @@ var cur_h: Vector3 = Vector3.ZERO
 var has_pose: bool = false
 var fallback_body: MeshInstance3D = null
 var gear_nodes: Array = []
+var anat: bool = false
+var anat_chain: Array = []
 
 
 func setup(scene: Node, h: float) -> void:
@@ -36,12 +42,27 @@ func setup(scene: Node, h: float) -> void:
     if skel == null:
         Assets.note("No skeleton in character")
         return
-    for bn in Assets.bones:
-        bone_idx.append(skel.find_bone(String(bn)))
-    for i in skel.get_bone_count():
-        var nm: String = skel.get_bone_name(i)
-        if "Thumb" in nm or "Index" in nm or "Middle" in nm or "Ring" in nm or "Pinky" in nm:
-            finger_idx[nm] = i
+    anat = skel.find_bone("Sacrum") >= 0
+    if anat:
+        for bn in Assets.bones:
+            var chain: Array = []
+            for e in ANAT_CHAINS.get(String(bn), []):
+                var bi: int = skel.find_bone(String(e[0]))
+                if bi >= 0:
+                    chain.append([bi, float(e[1])])
+            anat_chain.append(chain)
+            bone_idx.append(int(chain[0][0]) if chain.size() > 0 else -1)
+        for k in ANAT_FINGERS.keys():
+            var fi: int = skel.find_bone(String(ANAT_FINGERS[k]))
+            if fi >= 0:
+                finger_idx[k] = fi
+    else:
+        for bn in Assets.bones:
+            bone_idx.append(skel.find_bone(String(bn)))
+        for i in skel.get_bone_count():
+            var nm: String = skel.get_bone_name(i)
+            if "Thumb" in nm or "Index" in nm or "Middle" in nm or "Ring" in nm or "Pinky" in nm:
+                finger_idx[nm] = i
     var hi: int = int(bone_idx[0])
     if hi >= 0:
         var rest_y: float = skel.get_bone_rest(hi).origin.y
@@ -75,6 +96,8 @@ func attach_gear(file_name: String, c1: Color, c2: Color) -> void:
         return
     var info: Dictionary = Assets.gear_info[file_name]
     var bone: String = String(info.get("attachBone", ""))
+    if anat and ANAT_ATTACH.has(bone):
+        bone = String(ANAT_ATTACH[bone])
     if bone == "" or bone == "null" or skel.find_bone(bone) < 0:
         return
     var g: Node3D = Assets.gear_node(file_name, c1, c2)
@@ -212,9 +235,14 @@ func _apply(dt: float) -> void:
             var pq: Quaternion = prev_q[i]
             q = pq.slerp(q, w)
         cur_q[i] = q
-        var bi: int = int(bone_idx[i])
-        if bi >= 0:
-            skel.set_bone_pose_rotation(bi, q)
+        if anat:
+            for e in anat_chain[i]:
+                var fr: float = e[1]
+                skel.set_bone_pose_rotation(int(e[0]), q if fr >= 0.999 else Quaternion.IDENTITY.slerp(q, fr))
+        else:
+            var bi: int = int(bone_idx[i])
+            if bi >= 0:
+                skel.set_bone_pose_rotation(bi, q)
     var hi: int = int(bone_idx[0])
     if hi >= 0:
         skel.set_bone_pose_position(hi, hp * hips_scale)
