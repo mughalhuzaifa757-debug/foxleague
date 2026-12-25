@@ -671,6 +671,7 @@ func _build_bowl() -> bool:
         var hn: Node = Assets.find_named(sc, hide_name)
         if hn is Node3D:
             (hn as Node3D).visible = false
+    _fix_bowl_materials(sc)
     # floodlight lamps: real lights at night
     if is_night:
         var count: int = 2 if quality == 0 else 4
@@ -691,6 +692,25 @@ func _build_bowl() -> bool:
     _build_dugout()
     return true
 
+
+## Make the stand textures read clearly: matte, and gently self-lit so the shaded side of the bowl is not black.
+func _fix_bowl_materials(n: Node) -> void:
+    if n is MeshInstance3D:
+        var mi: MeshInstance3D = n
+        if mi.mesh != null:
+            for i in mi.mesh.get_surface_count():
+                var m: Material = mi.get_active_material(i)
+                if m is StandardMaterial3D:
+                    var sm: StandardMaterial3D = (m as StandardMaterial3D).duplicate()
+                    if sm.albedo_texture != null and not sm.emission_enabled:
+                        sm.metallic = 0.0
+                        sm.roughness = 1.0
+                        sm.emission_enabled = true
+                        sm.emission_texture = sm.albedo_texture
+                        sm.emission_energy_multiplier = 0.25 if is_night else 0.55
+                    mi.set_surface_override_material(i, sm)
+    for c in n.get_children():
+        _fix_bowl_materials(c)
 
 func _build_boards() -> void:
     var b: Node = Assets.env_scene("env_adboards.glb")
