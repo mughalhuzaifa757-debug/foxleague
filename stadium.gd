@@ -126,19 +126,21 @@ void fragment() {
 
 const CROWD_CARD_SHADER := """
 shader_type spatial;
-render_mode cull_disabled;
-uniform sampler2D tex : source_color, filter_linear_mipmap;
 uniform float excite = 1.0;
-varying float ph;
+uniform float dim = 1.0;
+varying vec4 vc;
+varying vec3 shirt;
 void vertex() {
-    ph = float(INSTANCE_ID) * 1.713;
-    VERTEX.y += abs(sin(TIME * 2.5 + ph)) * 0.10 * excite * step(0.5, fract(ph));
+    vc = COLOR;
+    shirt = INSTANCE_CUSTOM.rgb;
+    float ph = INSTANCE_CUSTOM.a * 40.0;
+    float up = step(0.5, fract(ph * 1.37)) * abs(sin(TIME * 3.0 + ph)) * 0.22 * excite;
+    VERTEX.y += up * step(0.0, VERTEX.y - 0.45) ;
 }
 void fragment() {
-    vec2 uv = vec2((UV.x + floor(COLOR.r * 8.0)) / 8.0, UV.y);
-    vec4 c = texture(tex, uv);
-    if (c.a < 0.5) { discard; }
-    ALBEDO = c.rgb * (0.8 + 0.3 * COLOR.g);
+    vec3 c = vc.rgb;
+    if (vc.a < 0.5) { c = shirt; }
+    ALBEDO = c * dim;
     ROUGHNESS = 1.0;
 }
 """
@@ -751,12 +753,47 @@ func _build_screens() -> void:
             screen_faces.append(m)
 
 
-## Spectators: cut-out crowd cards scattered over the seating surfaces of the stand model.
+func _add_box(st: SurfaceTool, c: Vector3, sz: Vector3, col: Color) -> void:
+    var h: Vector3 = sz * 0.5
+    var f: Array = [
+        [Vector3(-1, -1, 1), Vector3(1, -1, 1), Vector3(1, 1, 1), Vector3(-1, 1, 1)],
+        [Vector3(1, -1, -1), Vector3(-1, -1, -1), Vector3(-1, 1, -1), Vector3(1, 1, -1)],
+        [Vector3(-1, -1, -1), Vector3(-1, -1, 1), Vector3(-1, 1, 1), Vector3(-1, 1, -1)],
+        [Vector3(1, -1, 1), Vector3(1, -1, -1), Vector3(1, 1, -1), Vector3(1, 1, 1)],
+        [Vector3(-1, 1, 1), Vector3(1, 1, 1), Vector3(1, 1, -1), Vector3(-1, 1, -1)]]
+    for q in f:
+        for i in [0, 1, 2, 0, 2, 3]:
+            st.set_color(col)
+            st.add_vertex(c + (q[i] as Vector3) * h)
+
+
+## One seated spectator on a chair (front faces +z). Alpha 0 on the shirt marks the part tinted per person.
+func _spectator_mesh() -> ArrayMesh:
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var seat := Color(0.16, 0.2, 0.42, 1.0)
+    var skin := Color(0.72, 0.52, 0.38, 1.0)
+    var trou := Color(0.12, 0.13, 0.18, 1.0)
+    var shirt := Color(1, 1, 1, 0.0)
+    _add_box(st, Vector3(0, 0.40, 0), Vector3(0.5, 0.06, 0.5), seat)
+    _add_box(st, Vector3(0, 0.72, -0.24), Vector3(0.5, 0.6, 0.05), seat)
+    _add_box(st, Vector3(-0.12, 0.50, 0.1), Vector3(0.16, 0.14, 0.42), trou)
+    _add_box(st, Vector3(0.12, 0.50, 0.1), Vector3(0.16, 0.14, 0.42), trou)
+    _add_box(st, Vector3(-0.12, 0.22, 0.30), Vector3(0.14, 0.40, 0.14), trou)
+    _add_box(st, Vector3(0.12, 0.22, 0.30), Vector3(0.14, 0.40, 0.14), trou)
+    _add_box(st, Vector3(0, 0.80, -0.04), Vector3(0.40, 0.46, 0.24), shirt)
+    _add_box(st, Vector3(-0.25, 0.78, 0.0), Vector3(0.10, 0.34, 0.12), shirt)
+    _add_box(st, Vector3(0.25, 0.78, 0.0), Vector3(0.10, 0.34, 0.12), shirt)
+    _add_box(st, Vector3(0, 1.20, 0.0), Vector3(0.22, 0.24, 0.22), skin)
+    _add_box(st, Vector3(0, 1.31, -0.02), Vector3(0.23, 0.07, 0.23), Color(0.08, 0.06, 0.05, 1.0))
+    st.generate_normals()
+    return st.commit()
+
+
+## Spectators: real 3D seated people on chairs, scattered over the seating surfaces of the stand model.
 func _build_crowd_cards(sc: Node) -> void:
-    var tname: String = "crowd_night" if is_night else ("crowd_dusk" if String(weather["id"]) in ["cloudy", "rainy"] else "crowd_day")
-    var ctex: Texture2D = Assets.env_tex(tname)
     var st: Node = Assets.find_named(sc, "stands")
-    if ctex == null or not (st is MeshInstance3D):
+    if not (st is MeshInstance3D):
         return
     var mesh: Mesh = (st as MeshInstance3D).mesh
     if mesh == null or mesh.get_surface_count() == 0:
@@ -782,15 +819,13 @@ func _build_crowd_cards(sc: Node) -> void:
         cum.append(tot)
     if tris.size() == 0:
         return
-    var count: int = [350, 800, 1500][quality]
-    var qm := QuadMesh.new()
-    qm.size = Vector2(2.6, 1.5)
-    qm.center_offset = Vector3(0.0, 0.75, 0.0)
+    var count: int = [220, 520, 1000][quality]
     var mm := MultiMesh.new()
     mm.transform_format = MultiMesh.TRANSFORM_3D
-    mm.use_colors = true
-    mm.mesh = qm
+    mm.use_custom_data = true
+    mm.mesh = _spectator_mesh()
     mm.instance_count = count
+    var palette: Array = [Color(0.85, 0.15, 0.15), Color(0.1, 0.55, 0.3), Color(0.95, 0.95, 0.95), Color(0.2, 0.35, 0.8), Color(0.95, 0.6, 0.1), Color(0.5, 0.15, 0.6), Color(0.1, 0.1, 0.12), Color(0.95, 0.85, 0.2)]
     var rng := RandomNumberGenerator.new()
     rng.seed = 7
     var k: float = BOUNDARY / 70.1
@@ -813,8 +848,9 @@ func _build_crowd_cards(sc: Node) -> void:
         var p: Vector3 = (t[0] as Vector3) + ((t[1] as Vector3) - (t[0] as Vector3)) * u + ((t[2] as Vector3) - (t[0] as Vector3)) * v
         p = Vector3(-p.x, p.y, -p.z) * k
         var yaw: float = atan2(-p.x, -p.z)
-        mm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(0.0, yaw, 0.0)), p))
-        mm.set_instance_color(i, Color(float(rng.randi() % 8) / 8.0 + 0.01, rng.randf(), 0.0, 1.0))
+        mm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(0.0, yaw, 0.0)) * Basis.from_scale(Vector3.ONE * rng.randf_range(0.95, 1.1)), p))
+        var pc: Color = palette[rng.randi() % palette.size()]
+        mm.set_instance_custom_data(i, Color(pc.r, pc.g, pc.b, rng.randf()))
     var mmi := MultiMeshInstance3D.new()
     mmi.multimesh = mm
     mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -822,7 +858,7 @@ func _build_crowd_cards(sc: Node) -> void:
     var cs := Shader.new()
     cs.code = CROWD_CARD_SHADER
     crowd_mat.shader = cs
-    crowd_mat.set_shader_parameter("tex", ctex)
+    crowd_mat.set_shader_parameter("dim", 0.55 if is_night else 1.0)
     mmi.material_override = crowd_mat
     add_child(mmi)
 
