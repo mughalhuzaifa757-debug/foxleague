@@ -246,20 +246,7 @@ func run() -> void:
                 bowled += 1
                 if bowled == 2 or bowled == 6:
                     await shot("bowling_flight")
-            else:
-                pass
-        elif st == game.St.FLIGHT and game.bat_side == "user":
-            if shots_in_match < 40:
-                if shots_in_match == 0 or shots_in_match == 3:
-                    await shot("bat_flight")
-                await wait(0.15)
-                game.mui.dir_pad.val = Vector2(0.2, 0.8)
-                game.mui.btn_loft.set_on(shots_in_match % 3 == 0)
-                game._on_hit_pressed()
-                shots_in_match += 1
-                await wait(0.4)
-                await shot("batting_shot")
-                if shots_in_match == 1:
+                if bowled == 2:
                     var oc := Camera3D.new()
                     oc.far = 600.0
                     oc.fov = 70.0
@@ -273,6 +260,19 @@ func run() -> void:
                         await shot(String(v[0]))
                     game.cam.current = true
                     oc.queue_free()
+            else:
+                pass
+        elif st == game.St.FLIGHT and game.bat_side == "user":
+            if shots_in_match < 40:
+                if shots_in_match == 0 or shots_in_match == 3:
+                    await shot("bat_flight")
+                await wait(0.15)
+                game.mui.dir_pad.val = Vector2(0.2, 0.8)
+                game.mui.btn_loft.set_on(shots_in_match % 3 == 0)
+                game._on_hit_pressed()
+                shots_in_match += 1
+                await wait(0.4)
+                await shot("batting_shot")
         elif st == game.St.PLAY and shots_in_match < 3:
             await wait(0.8)
             await shot("ball_in_play")
