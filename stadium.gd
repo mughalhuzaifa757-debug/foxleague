@@ -851,7 +851,7 @@ func _build_crowd_cards(sc: Node) -> void:
         cum.append(tot)
     if tris.size() == 0:
         return
-    var count: int = [220, 520, 1000][quality]
+    var count: int = [350, 800, 1400][quality]
     var mm := MultiMesh.new()
     mm.transform_format = MultiMesh.TRANSFORM_3D
     mm.use_custom_data = true
@@ -880,7 +880,7 @@ func _build_crowd_cards(sc: Node) -> void:
         var p: Vector3 = (t[0] as Vector3) + ((t[1] as Vector3) - (t[0] as Vector3)) * u + ((t[2] as Vector3) - (t[0] as Vector3)) * v
         p = Vector3(-p.x, p.y, -p.z) * k
         var yaw: float = atan2(-p.x, -p.z)
-        mm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(0.0, yaw, 0.0)) * Basis.from_scale(Vector3.ONE * rng.randf_range(0.95, 1.1)), p))
+        mm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(0.0, yaw, 0.0)) * Basis.from_scale(Vector3.ONE * rng.randf_range(1.35, 1.6)), p))
         var pc: Color = palette[rng.randi() % palette.size()]
         mm.set_instance_custom_data(i, Color(pc.r, pc.g, pc.b, rng.randf()))
     var mmi := MultiMeshInstance3D.new()
