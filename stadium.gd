@@ -148,6 +148,64 @@ void fragment() {
 }
 """
 
+const TERRACE_SHADER := """
+shader_type spatial;
+uniform float dim = 1.0;
+uniform int rows3d = 2;
+varying vec3 wp;
+varying vec3 wn;
+float hh(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void vertex() {
+    wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+    float r = length(wp.xz);
+    float ang = atan(wp.z, wp.x);
+    if (ang < 0.0) { ang += 6.2831853; }
+    float W = 6.2831853 / 24.0;
+    float sec = floor(ang / W);
+    float sa = (ang - sec * W) / W;
+    float rowf = (r - 66.0) / 0.8;
+    float row = floor(rowf);
+    float v = fract(rowf);
+    vec3 conc = vec3(0.63, 0.64, 0.67);
+    vec3 col = conc;
+    if (wn.y > 0.5) {
+        col = conc * (0.93 + 0.07 * hh(vec2(sec, row)));
+        float m = 0.045;
+        if (sa < m * 0.5 || sa > 1.0 - m * 0.5) { col = vec3(0.86, 0.87, 0.9); }
+        else if (sa > m && sa < 1.0 - m && row >= float(rows3d) && row < 40.0) {
+            float n = floor(6.2831853 / 24.0 * (66.0 + (row + 0.5) * 0.8) * (1.0 - 2.0 * m) / 0.6);
+            float uu = (sa - m) / (1.0 - 2.0 * m) * n;
+            float u = fract(uu);
+            float k = floor(uu);
+            int pi = int(mod(sec, 4.0));
+            vec3 cc = vec3(0.1, 0.32, 0.75);
+            if (pi == 1) { cc = vec3(0.96, 0.52, 0.1); }
+            else if (pi == 2) { cc = vec3(0.97, 0.82, 0.15); }
+            else if (pi == 3) { cc = vec3(0.93, 0.93, 0.95); }
+            float inx = step(0.12, u) * step(u, 0.88);
+            float seat = inx * step(0.08, v) * step(v, 0.62);
+            float back = inx * step(0.62, v) * step(v, 0.95);
+            col = mix(col, cc, seat);
+            col = mix(col, cc * 0.7, back);
+            float occ = step(hh(vec2(k + sec * 41.0, row)), 0.65);
+            float hs = hh(vec2(k * 3.1 + sec, row * 1.7));
+            vec3 shirt = vec3(hh(vec2(hs, 1.0)), hh(vec2(hs, 2.0)), hh(vec2(hs, 3.0))) * 0.8 + 0.1;
+            float body = occ * step(0.2, u) * step(u, 0.8) * step(0.12, v) * step(v, 0.55);
+            col = mix(col, shirt, body);
+            float head = occ * step(length(vec2(u - 0.5, (v - 0.74) * 1.2)), 0.16);
+            col = mix(col, vec3(0.7, 0.5, 0.36), head);
+        }
+    } else {
+        col = conc * 0.8;
+    }
+    ALBEDO = col * dim;
+    ROUGHNESS = 1.0;
+}
+"""
+
 const CROWD_CARD_SHADER := """
 shader_type spatial;
 uniform float excite = 1.0;
@@ -699,13 +757,8 @@ func _build_bowl() -> bool:
             (hn as Node3D).visible = false
     _fix_bowl_materials(sc)
     var stn: Node = Assets.find_named(sc, "stands")
-    if stn is MeshInstance3D:
-        var sh := Shader.new()
-        sh.code = SEAT_BLOCK_SHADER
-        var sm := ShaderMaterial.new()
-        sm.shader = sh
-        sm.set_shader_parameter("dim", 0.6 if is_night else 1.0)
-        (stn as MeshInstance3D).material_override = sm
+    if stn is Node3D:
+        (stn as Node3D).visible = false
     # floodlight lamps: real lights at night
     if is_night:
         var count: int = 2 if quality == 0 else 4
@@ -722,7 +775,7 @@ func _build_bowl() -> bool:
                 flood_lights.append(ol)
     _build_boards()
     _build_screens()
-    _build_crowd_cards(sc)
+    _build_terraces()
     _build_dugout()
     return true
 
@@ -799,100 +852,207 @@ func _add_box(st: SurfaceTool, c: Vector3, sz: Vector3, col: Color) -> void:
             st.add_vertex(c + (q[i] as Vector3) * h)
 
 
-## One seated spectator on a chair (front faces +z). Alpha 0 on the shirt marks the part tinted per person.
-func _spectator_mesh() -> ArrayMesh:
+const TR_R0: float = 66.0
+const TR_D: float = 0.8
+const TR_RISE: float = 0.42
+const TR_ROWS: int = 40
+const TR_SECT: int = 24
+const TR_MARGIN: float = 0.045
+const TR_SEAT_W: float = 0.6
+
+
+func _tr_seat_count(row: int) -> int:
+    var w: float = TAU / float(TR_SECT)
+    var rr: float = TR_R0 + (float(row) + 0.5) * TR_D
+    return maxi(int(floor(w * rr * (1.0 - 2.0 * TR_MARGIN) / TR_SEAT_W)), 1)
+
+
+func _chair_mesh() -> ArrayMesh:
     var st := SurfaceTool.new()
     st.begin(Mesh.PRIMITIVE_TRIANGLES)
-    var seat := Color(0.16, 0.2, 0.42, 1.0)
-    var skin := Color(0.72, 0.52, 0.38, 1.0)
-    var trou := Color(0.12, 0.13, 0.18, 1.0)
-    var shirt := Color(1, 1, 1, 0.0)
-    _add_box(st, Vector3(0, 0.40, 0), Vector3(0.5, 0.06, 0.5), seat)
-    _add_box(st, Vector3(0, 0.72, -0.24), Vector3(0.5, 0.6, 0.05), seat)
-    _add_box(st, Vector3(-0.12, 0.50, 0.1), Vector3(0.16, 0.14, 0.42), trou)
-    _add_box(st, Vector3(0.12, 0.50, 0.1), Vector3(0.16, 0.14, 0.42), trou)
-    _add_box(st, Vector3(-0.12, 0.22, 0.30), Vector3(0.14, 0.40, 0.14), trou)
-    _add_box(st, Vector3(0.12, 0.22, 0.30), Vector3(0.14, 0.40, 0.14), trou)
-    _add_box(st, Vector3(0, 0.80, -0.04), Vector3(0.40, 0.46, 0.24), shirt)
-    _add_box(st, Vector3(-0.25, 0.78, 0.0), Vector3(0.10, 0.34, 0.12), shirt)
-    _add_box(st, Vector3(0.25, 0.78, 0.0), Vector3(0.10, 0.34, 0.12), shirt)
-    _add_box(st, Vector3(0, 1.20, 0.0), Vector3(0.22, 0.24, 0.22), skin)
-    _add_box(st, Vector3(0, 1.31, -0.02), Vector3(0.23, 0.07, 0.23), Color(0.08, 0.06, 0.05, 1.0))
+    var tint := Color(1, 1, 1, 0.0)
+    _add_box(st, Vector3(0, 0.40, 0), Vector3(0.5, 0.06, 0.5), tint)
+    _add_box(st, Vector3(0, 0.72, -0.24), Vector3(0.5, 0.6, 0.05), tint)
+    _add_box(st, Vector3(0, 0.20, -0.1), Vector3(0.08, 0.4, 0.08), Color(0.3, 0.3, 0.33, 1.0))
     st.generate_normals()
     return st.commit()
 
 
-## Spectators: real 3D seated people on chairs, scattered over the seating surfaces of the stand model.
-func _build_crowd_cards(sc: Node) -> void:
-    var st: Node = Assets.find_named(sc, "stands")
-    if not (st is MeshInstance3D):
+func _person_mesh() -> ArrayMesh:
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var skin := Color(0.72, 0.52, 0.38, 1.0)
+    var trou := Color(0.12, 0.13, 0.18, 1.0)
+    var shirt := Color(1, 1, 1, 0.0)
+    _add_box(st, Vector3(0, 0.50, 0.12), Vector3(0.34, 0.14, 0.42), trou)
+    _add_box(st, Vector3(0, 0.82, -0.04), Vector3(0.42, 0.48, 0.26), shirt)
+    _add_box(st, Vector3(0, 1.22, 0.0), Vector3(0.22, 0.24, 0.22), skin)
+    _add_box(st, Vector3(0, 1.33, -0.02), Vector3(0.23, 0.07, 0.23), Color(0.08, 0.06, 0.05, 1.0))
+    st.generate_normals()
+    return st.commit()
+
+
+func _terrace_mat() -> ShaderMaterial:
+    var sh := Shader.new()
+    sh.code = TERRACE_SHADER
+    var m := ShaderMaterial.new()
+    m.shader = sh
+    m.set_shader_parameter("dim", 0.55 if is_night else 1.0)
+    m.set_shader_parameter("rows3d", [2, 4, 6][quality])
+    return m
+
+
+func _poly(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+    for p in [a, b, c, a, c, d]:
+        st.add_vertex(p)
+
+
+## Stepped concrete terraces with colourful chairs, white railings between the sections and seated people.
+func _build_terraces() -> void:
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var nseg: int = TR_SECT * 3
+    var da: float = TAU / float(nseg)
+    for sg in nseg:
+        var a0: float = float(sg) * da
+        var a1: float = a0 + da
+        for row in TR_ROWS:
+            var r0: float = TR_R0 + float(row) * TR_D
+            var r1: float = r0 + TR_D
+            var y0: float = float(row) * TR_RISE
+            var y1: float = y0 + TR_RISE
+            var p00 := Vector3(cos(a0) * r0, y1, sin(a0) * r0)
+            var p01 := Vector3(cos(a1) * r0, y1, sin(a1) * r0)
+            var p10 := Vector3(cos(a0) * r1, y1, sin(a0) * r1)
+            var p11 := Vector3(cos(a1) * r1, y1, sin(a1) * r1)
+            _poly(st, p00, p10, p11, p01)
+            var q00 := Vector3(cos(a0) * r0, y0, sin(a0) * r0)
+            var q01 := Vector3(cos(a1) * r0, y0, sin(a1) * r0)
+            _poly(st, q00, p00, p01, q01)
+    # back wall
+    var rb: float = TR_R0 + float(TR_ROWS) * TR_D
+    var yt: float = float(TR_ROWS) * TR_RISE
+    for sg in nseg:
+        var a0: float = float(sg) * da
+        var a1: float = a0 + da
+        var b0 := Vector3(cos(a0) * rb, 0.0, sin(a0) * rb)
+        var b1 := Vector3(cos(a1) * rb, 0.0, sin(a1) * rb)
+        var t0 := Vector3(b0.x, yt + 1.2, b0.z)
+        var t1 := Vector3(b1.x, yt + 1.2, b1.z)
+        _poly(st, b1, b0, t0, t1)
+    st.generate_normals()
+    var mi := MeshInstance3D.new()
+    mi.mesh = st.commit()
+    mi.material_override = _terrace_mat()
+    mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(mi)
+    _build_rails()
+    _build_seat_instances()
+
+
+## White metal railings on every section boundary, and a barrier along the front row.
+func _build_rails() -> void:
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var white := Color(0.95, 0.96, 0.98, 1.0)
+    var slope: float = atan2(TR_RISE, TR_D)
+    var len: float = float(TR_ROWS) * TR_D / cos(slope)
+    var rmid: float = TR_R0 + float(TR_ROWS) * TR_D * 0.5
+    for s in TR_SECT:
+        var a: float = float(s) * TAU / float(TR_SECT)
+        var dir := Vector3(cos(a), 0.0, sin(a))
+        var side := Vector3(-sin(a), 0.0, cos(a))
+        # handrail along the slope, built from two ends
+        var lo: Vector3 = dir * TR_R0 + Vector3(0.0, 1.05, 0.0)
+        var hi: Vector3 = dir * (TR_R0 + float(TR_ROWS) * TR_D) + Vector3(0.0, float(TR_ROWS) * TR_RISE + 1.05, 0.0)
+        for off in [-0.035, 0.035]:
+            var o: Vector3 = side * float(off)
+            _poly(st, lo + o + Vector3(0, -0.03, 0), hi + o + Vector3(0, -0.03, 0), hi + o + Vector3(0, 0.03, 0), lo + o + Vector3(0, 0.03, 0))
+        # posts every 4 rows
+        for row in range(0, TR_ROWS + 1, 4):
+            var base: Vector3 = dir * (TR_R0 + float(row) * TR_D) + Vector3(0.0, float(row) * TR_RISE, 0.0)
+            for fx in [-0.035, 0.035]:
+                var pp: Vector3 = base + side * float(fx)
+                _poly(st, pp, pp + side * 0.0 + Vector3(0, 1.08, 0), pp + dir * 0.05 + Vector3(0, 1.08, 0), pp + dir * 0.05)
+    # front barrier
+    var nseg: int = 96
+    for sg in nseg:
+        var a0: float = float(sg) * TAU / float(nseg)
+        var a1: float = float(sg + 1) * TAU / float(nseg)
+        var rf: float = TR_R0 - 0.1
+        var f0 := Vector3(cos(a0) * rf, 0.0, sin(a0) * rf)
+        var f1 := Vector3(cos(a1) * rf, 0.0, sin(a1) * rf)
+        _poly(st, f1, f0, f0 + Vector3(0, 1.0, 0), f1 + Vector3(0, 1.0, 0))
+        _poly(st, f0 + Vector3(0, 1.0, 0), f0 + Vector3(0, 1.0, 0) + Vector3(cos(a0), 0, sin(a0)) * 0.25, f1 + Vector3(0, 1.0, 0) + Vector3(cos(a1), 0, sin(a1)) * 0.25, f1 + Vector3(0, 1.0, 0))
+    var m := StandardMaterial3D.new()
+    m.albedo_color = white
+    m.roughness = 0.6
+    m.metallic = 0.3
+    m.cull_mode = BaseMaterial3D.CULL_DISABLED
+    var mi := MeshInstance3D.new()
+    st.generate_normals()
+    mi.mesh = st.commit()
+    mi.material_override = m
+    mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(mi)
+
+
+## Real 3D chairs and seated people on the rows nearest the pitch (the far rows are painted by the terrace shader).
+func _build_seat_instances() -> void:
+    var rows3: int = [2, 4, 6][quality]
+    var pal: Array = [Color(0.1, 0.32, 0.75), Color(0.96, 0.52, 0.1), Color(0.97, 0.82, 0.15), Color(0.93, 0.93, 0.95)]
+    var shirts: Array = [Color(0.85, 0.15, 0.15), Color(0.1, 0.55, 0.3), Color(0.95, 0.95, 0.95), Color(0.2, 0.35, 0.8), Color(0.95, 0.6, 0.1), Color(0.5, 0.15, 0.6), Color(0.1, 0.1, 0.12), Color(0.95, 0.85, 0.2)]
+    var chairs: Array = []
+    var folks: Array = []
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 11
+    var w: float = TAU / float(TR_SECT)
+    for row in rows3:
+        var n: int = _tr_seat_count(row)
+        var rr: float = TR_R0 + (float(row) + 0.5) * TR_D
+        var y: float = float(row + 1) * TR_RISE
+        for sec in TR_SECT:
+            if sec == 5 or sec == 6 or sec == 17 or sec == 18:
+                continue
+            var cc: Color = pal[sec % 4]
+            for k in n:
+                var a: float = (float(sec) + TR_MARGIN + (1.0 - 2.0 * TR_MARGIN) * (float(k) + 0.5) / float(n)) * w
+                var p := Vector3(cos(a) * rr, y, sin(a) * rr)
+                var yaw: float = atan2(-p.x, -p.z)
+                var xf := Transform3D(Basis.from_euler(Vector3(0.0, yaw, 0.0)) * Basis.from_scale(Vector3.ONE * 1.1), p)
+                chairs.append([xf, cc])
+                if rng.randf() < 0.7:
+                    folks.append([xf, shirts[rng.randi() % shirts.size()], rng.randf()])
+    _spawn_mm(_chair_mesh(), chairs, false)
+    _spawn_mm(_person_mesh(), folks, true)
+
+
+func _spawn_mm(mesh: Mesh, items: Array, people: bool) -> void:
+    if items.is_empty():
         return
-    var mesh: Mesh = (st as MeshInstance3D).mesh
-    if mesh == null or mesh.get_surface_count() == 0:
-        return
-    var arr: Array = mesh.surface_get_arrays(0)
-    var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-    var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
-    var tris: Array = []
-    var cum: Array = []
-    var tot: float = 0.0
-    for i in range(0, idx.size() - 2, 3):
-        var a: Vector3 = verts[idx[i]]
-        var b: Vector3 = verts[idx[i + 1]]
-        var c: Vector3 = verts[idx[i + 2]]
-        var n: Vector3 = (b - a).cross(c - a)
-        var ar: float = n.length() * 0.5
-        if ar < 0.2 or absf(n.normalized().y) < 0.7:
-            continue
-        if a.y < 1.0:
-            continue
-        tot += ar
-        tris.append([a, b, c])
-        cum.append(tot)
-    if tris.size() == 0:
-        return
-    var count: int = [350, 800, 1400][quality]
     var mm := MultiMesh.new()
     mm.transform_format = MultiMesh.TRANSFORM_3D
     mm.use_custom_data = true
-    mm.mesh = _spectator_mesh()
-    mm.instance_count = count
-    var palette: Array = [Color(0.85, 0.15, 0.15), Color(0.1, 0.55, 0.3), Color(0.95, 0.95, 0.95), Color(0.2, 0.35, 0.8), Color(0.95, 0.6, 0.1), Color(0.5, 0.15, 0.6), Color(0.1, 0.1, 0.12), Color(0.95, 0.85, 0.2)]
-    var rng := RandomNumberGenerator.new()
-    rng.seed = 7
-    var k: float = BOUNDARY / 70.1
-    for i in count:
-        var r: float = rng.randf() * tot
-        var lo: int = 0
-        var hi: int = cum.size() - 1
-        while lo < hi:
-            var mid: int = (lo + hi) / 2
-            if float(cum[mid]) < r:
-                lo = mid + 1
-            else:
-                hi = mid
-        var t: Array = tris[lo]
-        var u: float = rng.randf()
-        var v: float = rng.randf()
-        if u + v > 1.0:
-            u = 1.0 - u
-            v = 1.0 - v
-        var p: Vector3 = (t[0] as Vector3) + ((t[1] as Vector3) - (t[0] as Vector3)) * u + ((t[2] as Vector3) - (t[0] as Vector3)) * v
-        p = Vector3(-p.x, p.y, -p.z) * k
-        var yaw: float = atan2(-p.x, -p.z)
-        mm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(0.0, yaw, 0.0)) * Basis.from_scale(Vector3.ONE * rng.randf_range(1.35, 1.6)), p))
-        var pc: Color = palette[rng.randi() % palette.size()]
-        mm.set_instance_custom_data(i, Color(pc.r, pc.g, pc.b, rng.randf()))
+    mm.mesh = mesh
+    mm.instance_count = items.size()
+    for i in items.size():
+        var it: Array = items[i]
+        mm.set_instance_transform(i, it[0])
+        var c: Color = it[1]
+        mm.set_instance_custom_data(i, Color(c.r, c.g, c.b, float(it[2]) if people else 0.0))
     var mmi := MultiMeshInstance3D.new()
     mmi.multimesh = mm
     mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    crowd_mat = ShaderMaterial.new()
+    var cm := ShaderMaterial.new()
     var cs := Shader.new()
     cs.code = CROWD_CARD_SHADER
-    crowd_mat.shader = cs
-    crowd_mat.set_shader_parameter("dim", 0.55 if is_night else 1.0)
-    mmi.material_override = crowd_mat
+    cm.shader = cs
+    cm.set_shader_parameter("dim", 0.55 if is_night else 1.0)
+    cm.set_shader_parameter("excite", 1.0 if people else 0.0)
+    mmi.material_override = cm
     add_child(mmi)
+    if people:
+        crowd_mat = cm
 
 
 func _build_dugout() -> void:
