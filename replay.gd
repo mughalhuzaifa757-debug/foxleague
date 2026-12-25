@@ -347,5 +347,6 @@ func _save_shot() -> void:
     shot_n += 1
     await RenderingServer.frame_post_draw
     var img: Image = get_viewport().get_texture().get_image()
-    img.save_png("/tmp/shots/replay_%d.png" % shot_n)
+    var d: String = OS.get_environment("SHOT_DIR") if OS.get_environment("SHOT_DIR") != "" else "/tmp/shots"
+    img.save_png("%s/replay_%d.png" % [d, shot_n])
     print("[REPLAY] shot ", shot_n, " cam ", lbl_cam.text)
