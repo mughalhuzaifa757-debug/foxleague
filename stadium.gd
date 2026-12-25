@@ -124,6 +124,30 @@ void fragment() {
 }
 """
 
+const STAND_SHADER := """
+shader_type spatial;
+uniform vec3 c1 = vec3(0.10, 0.28, 0.60);
+uniform vec3 c2 = vec3(0.95, 0.52, 0.12);
+uniform float dim = 1.0;
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+    float r = length(wp.xz);
+    float ang = atan(wp.z, wp.x);
+    float sec = floor(ang * 16.0 / 3.14159);
+    float aisle = step(0.9, fract(ang * 16.0 / 3.14159));
+    float row = fract(r / 0.85);
+    vec3 col = mix(c1, c2, step(0.5, fract(sec * 0.5)));
+    col *= 0.62 + 0.38 * step(0.3, row);
+    col = mix(col, vec3(0.45, 0.46, 0.5), aisle);
+    float wall = 1.0 - smoothstep(0.55, 0.8, NORMAL.y * 0.0 + abs(dot(normalize(NORMAL), vec3(0.0, 1.0, 0.0))));
+    col = mix(col, vec3(0.42, 0.43, 0.47), wall * 0.0);
+    ALBEDO = col * dim;
+    ROUGHNESS = 1.0;
+    EMISSION = col * dim * 0.12;
+}
+"""
+
 const CROWD_CARD_SHADER := """
 shader_type spatial;
 uniform float excite = 1.0;
@@ -674,6 +698,14 @@ func _build_bowl() -> bool:
         if hn is Node3D:
             (hn as Node3D).visible = false
     _fix_bowl_materials(sc)
+    var stn: Node = Assets.find_named(sc, "stands")
+    if stn is MeshInstance3D:
+        var sh := Shader.new()
+        sh.code = STAND_SHADER
+        var sm := ShaderMaterial.new()
+        sm.shader = sh
+        sm.set_shader_parameter("dim", 0.6 if is_night else 1.0)
+        (stn as MeshInstance3D).material_override = sm
     # floodlight lamps: real lights at night
     if is_night:
         var count: int = 2 if quality == 0 else 4
