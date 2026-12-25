@@ -124,7 +124,7 @@ void fragment() {
 }
 """
 
-const STAND_SHADER := """
+const SEAT_BLOCK_SHADER := """
 shader_type spatial;
 uniform vec3 c1 = vec3(0.10, 0.28, 0.60);
 uniform vec3 c2 = vec3(0.95, 0.52, 0.12);
@@ -701,7 +701,7 @@ func _build_bowl() -> bool:
     var stn: Node = Assets.find_named(sc, "stands")
     if stn is MeshInstance3D:
         var sh := Shader.new()
-        sh.code = STAND_SHADER
+        sh.code = SEAT_BLOCK_SHADER
         var sm := ShaderMaterial.new()
         sm.shader = sh
         sm.set_shader_parameter("dim", 0.6 if is_night else 1.0)
