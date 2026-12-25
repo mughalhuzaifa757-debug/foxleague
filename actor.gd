@@ -247,3 +247,22 @@ func _apply(dt: float) -> void:
     if hi >= 0:
         skel.set_bone_pose_position(hi, hp * hips_scale)
     has_pose = true
+
+
+## Show a recorded pose (used by replays): hips position and the 21 channel rotations.
+func pose_from(hp: Vector3, q: Array) -> void:
+    if skel == null or q.size() < 21:
+        return
+    for i in 21:
+        var qi: Quaternion = q[i]
+        if anat:
+            for e in anat_chain[i]:
+                var fr: float = e[1]
+                skel.set_bone_pose_rotation(int(e[0]), qi if fr >= 0.999 else Quaternion.IDENTITY.slerp(qi, fr))
+        else:
+            var bi: int = int(bone_idx[i])
+            if bi >= 0:
+                skel.set_bone_pose_rotation(bi, qi)
+    var hi: int = int(bone_idx[0])
+    if hi >= 0:
+        skel.set_bone_pose_position(hi, hp * hips_scale)

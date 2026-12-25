@@ -6,6 +6,8 @@ signal settings_requested
 
 const BallPhys := preload("res://ballphys.gd")
 const StadiumS := preload("res://stadium.gd")
+const ReplayS := preload("res://replay.gd")
+var rp = null
 const MatchUIS := preload("res://match_ui.gd")
 const UI := preload("res://ui_kit.gd")
 const ScorecardS := preload("res://scorecard.gd")
@@ -262,6 +264,9 @@ func start(config: Dictionary, saved: Dictionary = {}) -> void:
     stad.build(cfg["weather"], cfg["pitch"], int(cfg["moon"]))
     _build_camera()
     _build_ball()
+    rp = ReplayS.new()
+    add_child(rp)
+    rp.setup(self)
     _build_marker()
     await get_tree().process_frame
     await _build_actors()
@@ -1533,6 +1538,8 @@ func _enforce_crease() -> void:
 
 
 func _start_delivery() -> void:
+    if rp != null:
+        rp.clear()
     _enforce_crease()
     _clip(ump_b, ["umpire_idle"], true)
     if free_hit:
@@ -2047,6 +2054,13 @@ func _start_chase() -> void:
 func _process(delta: float) -> void:
     if st == St.LOADING:
         return
+    if rp != null and rp.active:
+        rp.step(delta)
+        if stad != null:
+            stad.process_frame(delta, rp.rcam.position)
+        return
+    if rp != null:
+        rp.record(delta)
     for a in all_actors:
         if a.visible:
             a.tick(delta)
@@ -2088,6 +2102,8 @@ func _update_camera(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
     if get_tree().paused:
+        return
+    if rp != null and rp.active:
         return
     if st == St.WAIT:
         if next_ball_pending and bowl_side == "opp":
@@ -2908,6 +2924,16 @@ func _finish_ball(r: Dictionary) -> void:
         _clip(batter_a, ["bat_run_between_wickets_v2", "bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
         _clip(nonstriker_a, ["bat_run_between_wickets_v2", "bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
     result_timer = 2.4 if not is_w else 3.0
+    if rp != null:
+        var kd: String = String(r.get("kind", ""))
+        if is_w:
+            rp.event("wicket", kd, "WICKET!", String(r.get("out_text", "")))
+        elif bool(r.get("boundary", false)) and runs == 6:
+            rp.event("six", "", "SIX!", String(ss.get("name", "")) if ss.has("name") else "")
+        elif bool(r.get("boundary", false)) and runs == 4:
+            rp.event("four", "", "FOUR!", "")
+        elif celebrate_clip != "":
+            rp.event("milestone", "", "MILESTONE", "")
 
 
 func shot_used() -> bool:
