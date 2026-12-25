@@ -117,7 +117,11 @@ func setup(game: Node) -> void:
     btn_skip = Button.new()
     btn_skip.text = "SKIP  >>"
     btn_skip.custom_minimum_size = Vector2(150.0, 52.0)
-    btn_skip.position = Vector2(1100.0, 18.0)
+    btn_skip.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+    btn_skip.offset_left = -180.0
+    btn_skip.offset_right = -30.0
+    btn_skip.offset_top = 70.0
+    btn_skip.offset_bottom = 122.0
     btn_skip.visible = false
     btn_skip.pressed.connect(skip)
     layer.add_child(btn_skip)
