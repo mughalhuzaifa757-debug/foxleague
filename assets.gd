@@ -226,3 +226,39 @@ func make_actor(char_index: int, c1: Color, c2: Color, opts: Dictionary = {}) ->
 
 func clip_ok(name: String) -> bool:
     return clips.has(name)
+
+var _tex_cache: Dictionary = {}
+
+
+## A texture packed in misc.dat (stored as tex_<name>.png).
+func env_tex(tex_name: String) -> ImageTexture:
+    if _tex_cache.has(tex_name):
+        return _tex_cache[tex_name]
+    var b: PackedByteArray = _misc_bytes("tex_%s.png" % tex_name)
+    if b.size() == 0:
+        return null
+    var img := Image.new()
+    if img.load_png_from_buffer(b) != OK:
+        return null
+    img.generate_mipmaps()
+    var t := ImageTexture.create_from_image(img)
+    _tex_cache[tex_name] = t
+    return t
+
+
+## A scene packed in misc.dat (stadium, boards, scoreboard...).
+func env_scene(file_name: String) -> Node:
+    var b: PackedByteArray = _misc_bytes(file_name)
+    if b.size() == 0:
+        return null
+    return load_glb(b)
+
+
+func find_named(root: Node, node_name: String) -> Node:
+    if String(root.name) == node_name:
+        return root
+    for c in root.get_children():
+        var r: Node = find_named(c, node_name)
+        if r != null:
+            return r
+    return null

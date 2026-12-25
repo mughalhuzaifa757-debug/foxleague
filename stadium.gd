@@ -9,6 +9,10 @@ shader_type spatial;
 uniform vec3 c1 = vec3(0.13, 0.36, 0.14);
 uniform vec3 c2 = vec3(0.17, 0.43, 0.17);
 uniform float wet = 0.0;
+uniform float use_tex = 0.0;
+uniform vec3 tint = vec3(1.0);
+uniform sampler2D stripes : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D worn : source_color, filter_linear_mipmap, repeat_enable;
 varying vec3 wp;
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float vn(vec2 p) {
@@ -28,6 +32,16 @@ void fragment() {
     float n3 = vn(wp.xz * 11.0);
     col *= 0.86 + 0.16 * n1 + 0.08 * n2 + 0.06 * n3;
     col = mix(col, col * vec3(1.15, 1.05, 0.7), smoothstep(0.62, 0.9, n1) * 0.35);
+    if (use_tex > 0.5) {
+        vec2 uv = wp.xz / 20.0;
+        vec3 t = texture(stripes, uv).rgb;
+        vec3 wn2 = texture(worn, uv * 0.8 + 0.3).rgb;
+        float endm = (1.0 - smoothstep(4.0, 10.0, abs(wp.x))) * smoothstep(8.0, 11.0, abs(wp.z)) * (1.0 - smoothstep(14.0, 24.0, abs(wp.z)));
+        vec3 tc = mix(t, wn2, endm * 0.85);
+        float far = smoothstep(18.0, 40.0, r);
+        tc = mix(tc, t, far * 0.0);
+        col = tc * tint * (0.9 + 0.2 * n1);
+    }
     col *= 1.0 - smoothstep(60.0, 66.0, r) * 0.25;
     col *= 1.0 - wet * 0.25;
     ALBEDO = col;
@@ -69,6 +83,8 @@ uniform vec3 base = vec3(0.7, 0.6, 0.42);
 uniform float wear = 0.2;
 uniform float grass = 0.0;
 uniform float wet = 0.0;
+uniform float use_tex = 0.0;
+uniform sampler2D ptex : source_color, filter_linear_mipmap, repeat_enable;
 varying vec3 wp;
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
@@ -76,6 +92,10 @@ void fragment() {
     vec3 col = base;
     float n = h(floor(wp.xz * 8.0));
     col *= 0.93 + 0.1 * n;
+    if (use_tex > 0.5) {
+        vec3 t = texture(ptex, wp.xz / 3.2).rgb;
+        col = clamp(base * (t / vec3(0.80, 0.70, 0.52)), 0.0, 1.0) * (0.95 + 0.1 * n);
+    }
     float crack = smoothstep(0.93, 1.0, abs(sin(wp.x * 38.0 + sin(wp.z * 5.0) * 3.0)));
     col = mix(col, col * 0.55, crack * wear);
     col = mix(col, vec3(0.28, 0.5, 0.2), grass * (0.35 + 0.3 * n));
@@ -104,6 +124,25 @@ void fragment() {
 }
 """
 
+const CROWD_CARD_SHADER := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform sampler2D tex : source_color, filter_linear_mipmap;
+uniform float excite = 1.0;
+varying float ph;
+void vertex() {
+    ph = float(INSTANCE_ID) * 1.713;
+    VERTEX.y += abs(sin(TIME * 2.5 + ph)) * 0.10 * excite * step(0.5, fract(ph));
+}
+void fragment() {
+    vec2 uv = vec2((UV.x + floor(COLOR.r * 8.0)) / 8.0, UV.y);
+    vec4 c = texture(tex, uv);
+    if (c.a < 0.5) { discard; }
+    ALBEDO = c.rgb * (0.8 + 0.3 * COLOR.g);
+    ROUGHNESS = 1.0;
+}
+"""
+
 const CROWD_SHADER := """
 shader_type spatial;
 uniform float excite = 1.0;
@@ -118,6 +157,8 @@ void fragment() {
 """
 
 var quality: int = 1
+var ad_boards: Node = null
+var screen_faces: Array = []
 var weather: Dictionary = {}
 var pitch_info: Dictionary = {}
 var sun: DirectionalLight3D
@@ -150,9 +191,10 @@ func build(w: Dictionary, p: Dictionary, moon_phase: int) -> void:
     _build_ground()
     _build_stumps()
     _build_lines()
-    _build_stands()
-    _build_pavilion()
-    _build_floodlights()
+    if not _build_bowl():
+        _build_stands()
+        _build_pavilion()
+        _build_floodlights()
     _build_clouds()
     if bool(w["rain"]):
         _build_rain()
@@ -227,6 +269,12 @@ func _build_sky_and_light(moon_phase: int) -> void:
     sky_mat.sky_horizon_color = hor
     sky_mat.ground_horizon_color = hor
     sky_mat.ground_bottom_color = hor.darkened(0.3)
+    var pano: Texture2D = Assets.env_tex("sky_3" if id == "night" else "sky_0")
+    if pano != null:
+        var pm := PanoramaSkyMaterial.new()
+        pm.panorama = pano
+        pm.energy_multiplier = {"sunny": 1.0, "cloudy": 0.72, "rainy": 0.5, "night": 1.0}.get(id, 1.0)
+        sky.sky_material = pm
     env.ambient_light_color = amb
     env.ambient_light_energy = amb_e
     var we := WorldEnvironment.new()
@@ -274,6 +322,16 @@ func _build_ground() -> void:
     gs.code = GROUND_SHADER
     gm.shader = gs
     gm.set_shader_parameter("wet", float(weather["wet"]))
+    var tex_a: Texture2D = Assets.env_tex("outfield_stripes")
+    var tex_b: Texture2D = Assets.env_tex("outfield_worn")
+    if tex_a != null and tex_b != null:
+        gm.set_shader_parameter("stripes", tex_a)
+        gm.set_shader_parameter("worn", tex_b)
+        gm.set_shader_parameter("use_tex", 1.0)
+        if is_night:
+            gm.set_shader_parameter("tint", Vector3(0.62, 0.72, 0.7))
+        elif String(weather["id"]) == "rainy":
+            gm.set_shader_parameter("tint", Vector3(0.85, 0.9, 0.85))
     if is_night:
         gm.set_shader_parameter("c1", Vector3(0.13, 0.38, 0.16))
         gm.set_shader_parameter("c2", Vector3(0.17, 0.45, 0.18))
@@ -318,6 +376,10 @@ func _build_ground() -> void:
     pmat.set_shader_parameter("wear", float(pitch_info["wear"]))
     pmat.set_shader_parameter("grass", clampf(float(pitch_info["seam"]) - 0.2, 0.0, 1.0))
     pmat.set_shader_parameter("wet", float(weather["wet"]))
+    var ptex: Texture2D = Assets.env_tex("pitch")
+    if ptex != null:
+        pmat.set_shader_parameter("ptex", ptex)
+        pmat.set_shader_parameter("use_tex", 1.0)
     var pi := MeshInstance3D.new()
     pi.mesh = pm
     pi.material_override = pmat
@@ -593,6 +655,172 @@ func _build_floodlights() -> void:
             ol.position = base + Vector3(-cos(a) * 25.0, 36.0, -sin(a) * 25.0)
             add_child(ol)
             flood_lights.append(ol)
+
+
+## The new stadium model (stands, roof, floodlights, sight screens), scaled so its rope matches the real boundary.
+func _build_bowl() -> bool:
+    var sc: Node = Assets.env_scene("env_stadium.glb")
+    if sc == null:
+        return false
+    var root := Node3D.new()
+    root.scale = Vector3.ONE * (BOUNDARY / 70.1)
+    root.rotation.y = PI
+    root.add_child(sc)
+    add_child(root)
+    for hide_name in ["outfield", "rope"]:
+        var hn: Node = Assets.find_named(sc, hide_name)
+        if hn is Node3D:
+            (hn as Node3D).visible = false
+    # floodlight lamps: real lights at night
+    if is_night:
+        var count: int = 2 if quality == 0 else 4
+        for i in 4:
+            var fl: Node = Assets.find_named(sc, "flood_%d" % (i + 1))
+            if fl is Node3D and i < count:
+                var gp: Vector3 = (fl as Node3D).global_position
+                var ol := OmniLight3D.new()
+                ol.light_energy = 3.2
+                ol.omni_range = 220.0
+                ol.light_color = Color(1.0, 0.96, 0.88)
+                add_child(ol)
+                ol.global_position = Vector3(gp.x * 0.7, 36.0, gp.z * 0.7)
+                flood_lights.append(ol)
+    _build_boards()
+    _build_screens()
+    _build_crowd_cards(sc)
+    _build_dugout()
+    return true
+
+
+func _build_boards() -> void:
+    var b: Node = Assets.env_scene("env_adboards.glb")
+    if b == null:
+        return
+    var root := Node3D.new()
+    root.scale = Vector3.ONE * (BOUNDARY / 70.1)
+    root.rotation.y = PI
+    root.add_child(b)
+    add_child(root)
+    ad_boards = b
+
+
+func _screen_label(text_top: String) -> void:
+    pass
+
+
+func _build_screens() -> void:
+    var defs: Array = [["env_scoreboard.glb", "scoreboard_face", Vector3(88.0, 11.0, 0.0), -PI * 0.5, 0.8], ["env_bigscreen.glb", "screen_face", Vector3(0.0, 11.0, -88.0), 0.0, 0.8]]
+    for d in defs:
+        var sc: Node = Assets.env_scene(String(d[0]))
+        if sc == null:
+            continue
+        var holder := Node3D.new()
+        holder.position = d[2]
+        holder.rotation.y = float(d[3])
+        holder.scale = Vector3.ONE * float(d[4])
+        holder.add_child(sc)
+        add_child(holder)
+        var face: Node = Assets.find_named(sc, String(d[1]))
+        if face is MeshInstance3D:
+            var m := StandardMaterial3D.new()
+            m.albedo_color = Color(0.02, 0.04, 0.08)
+            m.emission_enabled = true
+            m.emission = Color(0.05, 0.12, 0.25)
+            m.emission_energy_multiplier = 1.0
+            (face as MeshInstance3D).material_override = m
+            screen_faces.append(m)
+
+
+## Spectators: cut-out crowd cards scattered over the seating surfaces of the stand model.
+func _build_crowd_cards(sc: Node) -> void:
+    var tname: String = "crowd_night" if is_night else ("crowd_dusk" if String(weather["id"]) in ["cloudy", "rainy"] else "crowd_day")
+    var ctex: Texture2D = Assets.env_tex(tname)
+    var st: Node = Assets.find_named(sc, "stands")
+    if ctex == null or not (st is MeshInstance3D):
+        return
+    var mesh: Mesh = (st as MeshInstance3D).mesh
+    if mesh == null or mesh.get_surface_count() == 0:
+        return
+    var arr: Array = mesh.surface_get_arrays(0)
+    var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+    var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+    var tris: Array = []
+    var cum: Array = []
+    var tot: float = 0.0
+    for i in range(0, idx.size() - 2, 3):
+        var a: Vector3 = verts[idx[i]]
+        var b: Vector3 = verts[idx[i + 1]]
+        var c: Vector3 = verts[idx[i + 2]]
+        var n: Vector3 = (b - a).cross(c - a)
+        var ar: float = n.length() * 0.5
+        if ar < 0.2 or absf(n.normalized().y) < 0.7:
+            continue
+        if a.y < 1.0:
+            continue
+        tot += ar
+        tris.append([a, b, c])
+        cum.append(tot)
+    if tris.size() == 0:
+        return
+    var count: int = [350, 800, 1500][quality]
+    var qm := QuadMesh.new()
+    qm.size = Vector2(2.6, 1.5)
+    qm.center_offset = Vector3(0.0, 0.75, 0.0)
+    var mm := MultiMesh.new()
+    mm.transform_format = MultiMesh.TRANSFORM_3D
+    mm.use_colors = true
+    mm.mesh = qm
+    mm.instance_count = count
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 7
+    var k: float = BOUNDARY / 70.1
+    for i in count:
+        var r: float = rng.randf() * tot
+        var lo: int = 0
+        var hi: int = cum.size() - 1
+        while lo < hi:
+            var mid: int = (lo + hi) / 2
+            if float(cum[mid]) < r:
+                lo = mid + 1
+            else:
+                hi = mid
+        var t: Array = tris[lo]
+        var u: float = rng.randf()
+        var v: float = rng.randf()
+        if u + v > 1.0:
+            u = 1.0 - u
+            v = 1.0 - v
+        var p: Vector3 = (t[0] as Vector3) + ((t[1] as Vector3) - (t[0] as Vector3)) * u + ((t[2] as Vector3) - (t[0] as Vector3)) * v
+        p = Vector3(-p.x, p.y, -p.z) * k
+        var yaw: float = atan2(-p.x, -p.z)
+        mm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(0.0, yaw, 0.0)), p))
+        mm.set_instance_color(i, Color(float(rng.randi() % 8) / 8.0 + 0.01, rng.randf(), 0.0, 1.0))
+    var mmi := MultiMeshInstance3D.new()
+    mmi.multimesh = mm
+    mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    crowd_mat = ShaderMaterial.new()
+    var cs := Shader.new()
+    cs.code = CROWD_CARD_SHADER
+    crowd_mat.shader = cs
+    crowd_mat.set_shader_parameter("tex", ctex)
+    mmi.material_override = crowd_mat
+    add_child(mmi)
+
+
+func _build_dugout() -> void:
+    var n_seats: int = [5, 8, 10][quality]
+    for i in 10:
+        var z: float = -17.0 + float(i) * 3.6
+        var x: float = -sqrt(maxf(60.2 * 60.2 - z * z, 1.0))
+        _box(Vector3(1.0, 0.5, 2.6), Color(0.3, 0.3, 0.35), Vector3(x, 0.6, z))
+        seats.append(Vector3(x + 0.2, 0.4, z))
+    seats = seats.slice(0, n_seats)
+    for i in 3:
+        var zz: float = 19.5 + float(i) * 1.6
+        var xx: float = -sqrt(maxf(60.2 * 60.2 - zz * zz, 1.0))
+        staff_spots.append(Vector3(xx + 0.2, 0.4, zz))
+    door = Vector3(-60.5, 0.0, 0.0)
+    ready_spot = Vector3(-58.5, 0.4, 2.0)
 
 
 func _build_clouds() -> void:
