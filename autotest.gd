@@ -149,6 +149,8 @@ func run_full() -> void:
                     oc.far = 600.0
                     oc.fov = 70.0
                     game.add_child(oc)
+                    if game.bp_view != null and is_instance_valid(game.bp_view):
+                        game.bp_view.visible = false
                     var views: Array = [["over_a", Vector3(-30, 45, 0), Vector3(60, 5, 0)], ["over_b", Vector3(40, 30, -30), Vector3(-60, 8, 20)], ["over_c", Vector3(0, 25, 55), Vector3(0, 15, -80)]]
                     for v in views:
                         oc.position = v[1]
@@ -260,6 +262,8 @@ func run() -> void:
                         await shot(String(v[0]))
                     game.cam.current = true
                     oc.queue_free()
+                    if game.bp_view != null and is_instance_valid(game.bp_view):
+                        game.bp_view.visible = true
             else:
                 pass
         elif st == game.St.FLIGHT and game.bat_side == "user":
