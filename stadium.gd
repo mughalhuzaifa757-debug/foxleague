@@ -707,7 +707,7 @@ func _fix_bowl_materials(n: Node) -> void:
                         sm.roughness = 1.0
                         sm.emission_enabled = true
                         sm.emission_texture = sm.albedo_texture
-                        sm.emission_energy_multiplier = 0.25 if is_night else 0.55
+                        sm.emission_energy_multiplier = 0.12 if is_night else 0.14
                     mi.set_surface_override_material(i, sm)
     for c in n.get_children():
         _fix_bowl_materials(c)
