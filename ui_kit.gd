@@ -63,7 +63,7 @@ static func button(text: String, cb: Callable, w: float = 280.0, h: float = 58.0
     b.text = text
     b.custom_minimum_size = Vector2(w, h)
     b.pressed.connect(cb)
-    b.pressed.connect(func(): Sfx.play("ui_click", -4.0))
+    b.pressed.connect(func(): Sfx.play("ui_back" if text == "Back" else "ui_click", -4.0))
     return b
 
 

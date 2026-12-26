@@ -866,6 +866,9 @@ func _build_screens() -> void:
             screen_labels.append(lbs)
             var m := StandardMaterial3D.new()
             m.albedo_texture = vp.get_texture()
+            # the face UVs in these models run bottom-up: flip so the text reads upright
+            m.uv1_scale = Vector3(1.0, -1.0, 1.0)
+            m.uv1_offset = Vector3(0.0, 1.0, 0.0)
             m.emission_enabled = true
             m.emission_texture = vp.get_texture()
             m.emission_energy_multiplier = 1.2

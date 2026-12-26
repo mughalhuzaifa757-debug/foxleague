@@ -2358,6 +2358,7 @@ func _play_step(delta: float) -> void:
                     return
                 dropped[f] = true
                 mui.set_msg("Dropped!")
+                Sfx.play("crowd_groan", -3.0)
                 _clip(bowler_a, ["bowl_dejected_dropped_catch"], false)
                 _clip(f, ["field_dropped_catch_disappointed", "field_catch_low"], false)
     # boundary
@@ -2891,8 +2892,10 @@ func _finish_ball(r: Dictionary) -> void:
             ss["runs"] = int(ss["runs"]) + runs
             if ss_old < 100 and int(ss["runs"]) >= 100:
                 celebrate_clip = "general_helmet_off_salute"
+                Sfx.play("crowd_clap_fifty", -2.0)
             elif ss_old < 50 and int(ss["runs"]) >= 50:
                 celebrate_clip = "general_bat_raise_fifty_hundred"
+                Sfx.play("crowd_clap_fifty", -2.0)
             bs["r"] = int(bs["r"]) + runs
             if runs == 4 and bool(r.get("boundary", false)):
                 ss["fours"] = int(ss["fours"]) + 1
