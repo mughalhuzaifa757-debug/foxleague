@@ -27,7 +27,7 @@ static func _q(s: Skeleton3D, n: String) -> Quaternion:
     return _g(s, n).basis.get_rotation_quaternion()
 
 
-static func _set(s: Skeleton3D, n: String, q: Quaternion, w: float) -> void:
+static func _put(s: Skeleton3D, n: String, q: Quaternion, w: float) -> void:
     var i: int = s.find_bone(n)
     var v: Quaternion = q.normalized()
     if w < 0.999:
@@ -60,7 +60,7 @@ static func apply(s: Skeleton3D, w: float) -> void:
         var ang: float = turn.get_angle()
         var k: float = minf(1.0, 0.5 / maxf(ang, 0.000001)) * minf(1.0, (short + 0.05) / 0.15)
         var parent_q: Quaternion = _q(s, "Sternum")
-        _set(s, "Clavicle_L", parent_q.inverse() * (Quaternion.IDENTITY.slerp(turn, k) * _q(s, "Clavicle_L")), 1.0)
+        _put(s, "Clavicle_L", parent_q.inverse() * (Quaternion.IDENTITY.slerp(turn, k) * _q(s, "Clavicle_L")), 1.0)
         sh = _g(s, "Humerus_L").origin
 
     var g: Vector3 = grip
@@ -149,8 +149,8 @@ static func _arm(s: Skeleton3D, side: String, sg: float, target: Vector3, hand: 
     var c0: float = 0.35 * sg
     th = fposmod(th - c0 + PI, TAU) - PI + c0
     var radius: Quaternion = lower * Quaternion(tax, th * share)
-    _set(s, "Humerus_" + side, _q(s, "Scapula_" + side).inverse() * upper, 1.0)
-    _set(s, "Radius_" + side, upper.inverse() * radius, 1.0)
-    _set(s, "Ulna_" + side, upper.inverse() * (lower * Quaternion(tax, th * 0.3)), 1.0)
+    _put(s, "Humerus_" + side, _q(s, "Scapula_" + side).inverse() * upper, 1.0)
+    _put(s, "Radius_" + side, upper.inverse() * radius, 1.0)
+    _put(s, "Ulna_" + side, upper.inverse() * (lower * Quaternion(tax, th * 0.3)), 1.0)
     for c in CARPALS:
-        _set(s, String(c) + "_" + side, radius.inverse() * hand, 1.0)
+        _put(s, String(c) + "_" + side, radius.inverse() * hand, 1.0)
