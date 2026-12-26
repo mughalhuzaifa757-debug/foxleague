@@ -3439,6 +3439,8 @@ func _update_hud() -> void:
     else:
         d["chase"] = ""
     mui.set_scoreboard(d)
+    if stad != null and stad.has_method("update_screens"):
+        stad.update_screens(d)
 
 
 func _monitor_fps(delta: float) -> void:

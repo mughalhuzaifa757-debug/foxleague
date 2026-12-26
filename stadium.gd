@@ -243,6 +243,7 @@ void fragment() {
 var quality: int = 1
 var ad_boards: Node = null
 var screen_faces: Array = []
+var screen_labels: Array = []
 var weather: Dictionary = {}
 var pitch_info: Dictionary = {}
 var sun: DirectionalLight3D
@@ -799,6 +800,19 @@ func _fix_bowl_materials(n: Node) -> void:
     for c in n.get_children():
         _fix_bowl_materials(c)
 
+## Live match data on the scoreboard and the giant screen.
+func update_screens(d: Dictionary) -> void:
+    var bats: Array = d.get("bats_list", [])
+    var l2: String = ""
+    for e in bats:
+        l2 += "%s  %d (%d)\n" % [String(e[0]), int(e[1]), int(e[2])]
+    var ch: String = String(d.get("chase", ""))
+    for lbs in screen_labels:
+        (lbs[0] as Label).text = "%s v %s" % [d.get("code", ""), d.get("opp_code", "")]
+        (lbs[1] as Label).text = "%d-%d" % [int(d.get("runs", 0)), int(d.get("wkts", 0))]
+        (lbs[2] as Label).text = "%s OVERS" % String(d.get("overs", "0.0")) + (("   " + ch.to_upper()) if ch != "" else "")
+        (lbs[3] as Label).text = l2.strip_edges().replace("\n", "   |   ")
+
 func _build_boards() -> void:
     var b: Node = Assets.env_scene("env_adboards.glb")
     if b == null:
@@ -829,11 +843,32 @@ func _build_screens() -> void:
         add_child(holder)
         var face: Node = Assets.find_named(sc, String(d[1]))
         if face is MeshInstance3D:
+            var vp := SubViewport.new()
+            vp.size = Vector2i(512, 288)
+            vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+            vp.transparent_bg = false
+            var bg := ColorRect.new()
+            bg.color = Color(0.03, 0.05, 0.1)
+            bg.size = Vector2(512, 288)
+            vp.add_child(bg)
+            var lbs: Array = []
+            var specs: Array = [[Vector2(20, 14), 26, Color(0.98, 0.55, 0.12)], [Vector2(20, 60), 96, Color(1, 1, 1)], [Vector2(20, 176), 34, Color(0.85, 0.9, 1.0)], [Vector2(20, 224), 24, Color(0.7, 0.8, 1.0)]]
+            for sp in specs:
+                var lb := Label.new()
+                lb.position = sp[0]
+                lb.add_theme_font_size_override("font_size", int(sp[1]))
+                lb.add_theme_color_override("font_color", sp[2])
+                vp.add_child(lb)
+                lbs.append(lb)
+            (lbs[0] as Label).text = "FOX LEAGUE"
+            (lbs[1] as Label).text = "0-0"
+            add_child(vp)
+            screen_labels.append(lbs)
             var m := StandardMaterial3D.new()
-            m.albedo_color = Color(0.02, 0.04, 0.08)
+            m.albedo_texture = vp.get_texture()
             m.emission_enabled = true
-            m.emission = Color(0.05, 0.12, 0.25)
-            m.emission_energy_multiplier = 1.0
+            m.emission_texture = vp.get_texture()
+            m.emission_energy_multiplier = 1.2
             (face as MeshInstance3D).material_override = m
             screen_faces.append(m)
 
