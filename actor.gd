@@ -2,6 +2,7 @@ extends Node3D
 ## A cricketer: skinned model + custom animation player (plays packed clips on the 51-bone rig).
 
 const REF_HIPS := 0.895
+const BatGrip := preload("res://grip.gd")
 ## New realistic body: real anatomical bone names. The 21 animation channels drive chains of bones.
 const ANAT_CHAINS := {"hips":[["Sacrum",1]],"spine":[["Vertebra_L5",0.2],["Vertebra_L4",0.2],["Vertebra_L3",0.2],["Vertebra_L2",0.2],["Vertebra_L1",0.2]],"chest":[["Vertebra_T12",0.111111],["Vertebra_T11",0.111111],["Vertebra_T10",0.111111],["Vertebra_T9",0.111111],["Vertebra_T8",0.111111],["Vertebra_T7",0.111111],["Vertebra_T6",0.111111],["Vertebra_T5",0.111111],["Vertebra_T4",0.111111]],"neck":[["Vertebra_C7",0.2],["Vertebra_C6",0.2],["Vertebra_C5",0.2],["Vertebra_C4",0.2],["Vertebra_C3",0.2]],"head":[["Vertebra_C2",0.5],["Vertebra_C1",0.5]],"leftShoulder":[["Clavicle_L",1]],"leftUpperArm":[["Humerus_L",1]],"leftForearm":[["Radius_L",1],["Ulna_L",0.5]],"leftHand":[["Capitate_L",1],["Hamate_L",1],["Trapezium_L",1],["Trapezoid_L",1],["Scaphoid_L",0.5],["Lunate_L",0.5],["Triquetrum_L",0.5],["Pisiform_L",0.5]],"leftUpperLeg":[["HipBone_L",0.35],["Femur_L",0.65]],"leftLowerLeg":[["Tibia_L",1],["Patella_L",0.5]],"leftFoot":[["Talus_L",1]],"leftToe":[["Toe_Hallux_Proximal_Phalanx_L",1],["Toe_Second_Proximal_Phalanx_L",1],["Toe_Third_Proximal_Phalanx_L",1],["Toe_Fourth_Proximal_Phalanx_L",1],["Toe_Fifth_Proximal_Phalanx_L",1]],"rightShoulder":[["Clavicle_R",1]],"rightUpperArm":[["Humerus_R",1]],"rightForearm":[["Radius_R",1],["Ulna_R",0.5]],"rightHand":[["Capitate_R",1],["Hamate_R",1],["Trapezium_R",1],["Trapezoid_R",1],["Scaphoid_R",0.5],["Lunate_R",0.5],["Triquetrum_R",0.5],["Pisiform_R",0.5]],"rightUpperLeg":[["HipBone_R",0.35],["Femur_R",0.65]],"rightLowerLeg":[["Tibia_R",1],["Patella_R",0.5]],"rightFoot":[["Talus_R",1]],"rightToe":[["Toe_Hallux_Proximal_Phalanx_R",1],["Toe_Second_Proximal_Phalanx_R",1],["Toe_Third_Proximal_Phalanx_R",1],["Toe_Fourth_Proximal_Phalanx_R",1],["Toe_Fifth_Proximal_Phalanx_R",1]]}
 const ANAT_FINGERS := {"leftThumb1":"Metacarpal_1_L","leftThumb2":"Thumb_Proximal_Phalanx_L","leftThumb3":"Thumb_Distal_Phalanx_L","leftIndex1":"Index_Proximal_Phalanx_L","leftIndex2":"Index_Middle_Phalanx_L","leftIndex3":"Index_Distal_Phalanx_L","leftMiddle1":"Middle_Proximal_Phalanx_L","leftMiddle2":"Middle_Middle_Phalanx_L","leftMiddle3":"Middle_Distal_Phalanx_L","leftRing1":"Ring_Proximal_Phalanx_L","leftRing2":"Ring_Middle_Phalanx_L","leftRing3":"Ring_Distal_Phalanx_L","leftPinky1":"Little_Proximal_Phalanx_L","leftPinky2":"Little_Middle_Phalanx_L","leftPinky3":"Little_Distal_Phalanx_L","rightThumb1":"Metacarpal_1_R","rightThumb2":"Thumb_Proximal_Phalanx_R","rightThumb3":"Thumb_Distal_Phalanx_R","rightIndex1":"Index_Proximal_Phalanx_R","rightIndex2":"Index_Middle_Phalanx_R","rightIndex3":"Index_Distal_Phalanx_R","rightMiddle1":"Middle_Proximal_Phalanx_R","rightMiddle2":"Middle_Middle_Phalanx_R","rightMiddle3":"Middle_Distal_Phalanx_R","rightRing1":"Ring_Proximal_Phalanx_R","rightRing2":"Ring_Middle_Phalanx_R","rightRing3":"Ring_Distal_Phalanx_R","rightPinky1":"Little_Proximal_Phalanx_R","rightPinky2":"Little_Middle_Phalanx_R","rightPinky3":"Little_Distal_Phalanx_R"}
@@ -32,6 +33,8 @@ var fallback_body: MeshInstance3D = null
 var gear_nodes: Array = []
 var anat: bool = false
 var anat_chain: Array = []
+var has_bat: bool = false
+var grip_w: float = 0.0       # 0..1 weight of the two-handed bat grip (replays record it)
 
 
 func setup(scene: Node, h: float) -> void:
@@ -107,6 +110,8 @@ func attach_gear(file_name: String, c1: Color, c2: Color) -> void:
     var rot: Array = info.get("localRotationEulerRad", [0, 0, 0])
     g.position = Vector3(float(off[0]), float(off[1]), float(off[2]))
     g.rotation = Vector3(float(rot[0]), float(rot[1]), float(rot[2]))
+    if file_name == "gear_bat.glb":
+        has_bat = true
     var ba := BoneAttachment3D.new()
     ba.bone_name = bone
     skel.add_child(ba)
@@ -119,6 +124,7 @@ func remove_gear() -> void:
         if is_instance_valid(g):
             g.queue_free()
     gear_nodes.clear()
+    has_bat = false
 
 
 ## Pose the fingers of one side ("left" or "right") using a named hand pose.
@@ -247,10 +253,13 @@ func _apply(dt: float) -> void:
     if hi >= 0:
         skel.set_bone_pose_position(hi, hp * hips_scale)
     has_pose = true
+    var want: float = 1.0 if anat and has_bat and BatGrip.two_handed(clip_name) else 0.0
+    grip_w = want if dt <= 0.0 and fade <= 0.0 else move_toward(grip_w, want, dt / 0.2)
+    BatGrip.apply(skel, grip_w)
 
 
 ## Show a recorded pose (used by replays): hips position and the 21 channel rotations.
-func pose_from(hp: Vector3, q: Array) -> void:
+func pose_from(hp: Vector3, q: Array, grip: float = 0.0) -> void:
     if skel == null or q.size() < 21:
         return
     for i in 21:
@@ -266,3 +275,5 @@ func pose_from(hp: Vector3, q: Array) -> void:
     var hi: int = int(bone_idx[0])
     if hi >= 0:
         skel.set_bone_pose_position(hi, hp * hips_scale)
+    if anat:
+        BatGrip.apply(skel, grip)
