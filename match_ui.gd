@@ -33,6 +33,7 @@ var bowl_panel: Control
 var lbl_bowler: Label
 var chk_round = null
 var btn_field = null
+var btn_bowl = null
 var land_pad = null
 var spin_pad = null
 var speed_bar = null
@@ -104,23 +105,20 @@ func _build_messages() -> void:
     lbl_sub.offset_bottom = 160
     lbl_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     lbl_hint = UI.hud_label(self, 22)
-    lbl_hint.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-    lbl_hint.offset_top = 10
-    lbl_hint.offset_bottom = 46
-    lbl_hint.offset_left = 150
-    lbl_hint.offset_right = -600
+    lbl_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+    lbl_hint.offset_top = -134
+    lbl_hint.offset_bottom = -100
+    lbl_hint.offset_left = 250
+    lbl_hint.offset_right = -250
     lbl_hint.clip_text = true
     lbl_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     lbl_speed = UI.hud_label(self, 28)
     lbl_speed.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
     lbl_speed.offset_left = 16
     lbl_speed.offset_top = 10
-    btn_pause = UI.button("II", _on_pause, 70.0, 56.0)
-    btn_pause.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-    btn_pause.offset_left = -86
-    btn_pause.offset_top = 10
-    btn_pause.offset_right = -16
-    btn_pause.offset_bottom = 66
+    btn_pause = UI.button("II", _on_pause, 88.0, 56.0)
+    btn_pause.position = Vector2(32, 32)
+    btn_pause.size = Vector2(88, 56)
     add_child(btn_pause)
     btn_pause.visible = false
 
@@ -170,48 +168,61 @@ func _place(c: Control, left: bool, x: float, y: float) -> void:
     c.visible = false
 
 
+## Positions follow the 1280 x 720 designs. from_left: x counts from the left edge, else from the right.
 func _build_controls() -> void:
+    var or_: Color = Ctl.ORANGE
     land_pad = Ctl.LandPad.new()
     land_pad.changed.connect(func(): land_moved.emit(land_pad.val))
-    _place(land_pad, true, 40.0, 300.0)
+    _place(land_pad, true, 0.0, 32.0)
+    land_pad.anchor_left = 0.5
+    land_pad.anchor_right = 0.5
+    land_pad.offset_left = -70.0
+    land_pad.offset_right = 70.0
     spin_pad = Ctl.SpringBall.new()
     spin_pad.changed.connect(_on_ctrl_changed)
-    _place(spin_pad, false, 50.0, 330.0)
+    _place(spin_pad, true, 32.0, 380.0)
     speed_bar = Ctl.SpeedBar.new()
     speed_bar.stopped.connect(_on_speed_stopped)
-    _place(speed_bar, false, 40.0, 240.0)
-    btn_field = Ctl.RoundBtn.new("FIELD", false, 34.0, Color(0.3, 0.7, 1.0))
+    _place(speed_bar, false, 48.0, 180.0)
+    btn_bowl = Ctl.RoundBtn.new("BOWL", false, 50.0)
+    btn_bowl.pressed.connect(func():
+        if speed_bar.running:
+            speed_bar.halt()
+            speed_bar.queue_redraw()
+            _on_speed_stopped(speed_bar.v))
+    _place(btn_bowl, false, 32.0, 496.0)
+    btn_field = Ctl.RoundBtn.new("FIELD", false).rect(120.0)
     btn_field.pressed.connect(_on_field)
-    _place(btn_field, true, 180.0, 14.0)
-    chk_round = Ctl.RoundBtn.new("ROUND", true, 34.0, Color(1.0, 0.7, 0.1))
+    _place(btn_field, false, 260.0, 32.0)
+    chk_round = Ctl.RoundBtn.new("ROUND THE WICKET", true).rect(216.0)
     chk_round.toggled.connect(func(_o: bool): controls_changed.emit())
-    _place(chk_round, true, 262.0, 14.0)
-    btn_loft = Ctl.RoundBtn.new("LOFT", true, 46.0, Color(1.0, 0.7, 0.1))
-    _place(btn_loft, true, 40.0, 240.0)
-    btn_adv = Ctl.RoundBtn.new("ADVANCE", true, 46.0, Color(0.3, 0.7, 1.0))
+    _place(chk_round, false, 32.0, 32.0)
+    btn_adv = Ctl.RoundBtn.new("ADVANCE", true).rect(140.0)
     btn_adv.toggled.connect(func(on: bool): advance_changed.emit(on))
-    _place(btn_adv, true, 150.0, 240.0)
+    _place(btn_adv, true, 32.0, 544.0)
+    btn_loft = Ctl.RoundBtn.new("LOFT", true).rect(120.0)
+    _place(btn_loft, true, 184.0, 544.0)
     stance_pad = Ctl.StancePad.new()
     stance_pad.changed.connect(func(): stance_changed.emit())
-    _place_b(stance_pad, true, 20.0, 112.0)
-    btn_hit = Ctl.RoundBtn.new("HIT", false, 62.0, Color(0.95, 0.3, 0.2))
-    btn_hit.pressed.connect(func(): hit_pressed.emit())
-    _place(btn_hit, false, 40.0, 230.0)
-    btn_leave = Ctl.RoundBtn.new("LEAVE", false, 46.0, Color(0.6, 0.6, 0.7))
-    btn_leave.pressed.connect(func(): leave_pressed.emit())
-    _place(btn_leave, false, 190.0, 250.0)
-    btn_run = Ctl.RoundBtn.new("RUN", false, 62.0, Color(0.2, 0.85, 0.35))
-    btn_run.pressed.connect(func(): run_pressed.emit())
-    _place(btn_run, false, 40.0, 230.0)
-    btn_run.visible = false
-    btn_cancel = Ctl.RoundBtn.new("CANCEL RUN", false, 50.0, Color(1.0, 0.7, 0.1))
-    btn_cancel.pressed.connect(func(): cancel_run_pressed.emit())
-    _place(btn_cancel, false, 190.0, 245.0)
-    btn_cancel.visible = false
+    _place(stance_pad, true, 32.0, 320.0)
     dir_pad = Ctl.DirPad.new()
-    _place_b(dir_pad, false, 24.0, 112.0)
+    _place(dir_pad, false, 180.0, 396.0)
+    btn_hit = Ctl.RoundBtn.new("HIT", false, 60.0)
+    btn_hit.pressed.connect(func(): hit_pressed.emit())
+    _place(btn_hit, false, 32.0, 436.0)
+    btn_leave = Ctl.RoundBtn.new("LEAVE", false).rect(120.0)
+    btn_leave.pressed.connect(func(): leave_pressed.emit())
+    _place(btn_leave, false, 32.0, 310.0)
+    btn_run = Ctl.RoundBtn.new("RUN", false).rect(212.0)
+    btn_run.accent = or_
+    btn_run.pressed.connect(func(): run_pressed.emit())
+    _place(btn_run, false, 32.0, 32.0)
+    btn_cancel = Ctl.RoundBtn.new("CANCEL RUN", false).rect(212.0)
+    btn_cancel.accent = or_
+    btn_cancel.pressed.connect(func(): cancel_run_pressed.emit())
+    _place(btn_cancel, false, 32.0, 168.0)
     timing_bar = Ctl.TimingBar.new()
-    _place(timing_bar, false, 130.0, 16.0)
+    _place(timing_bar, false, 130.0, 42.0)
 
 
 func _on_speed_stopped(_v: float) -> void:
@@ -319,6 +330,12 @@ func show_bowl_panel(v: bool) -> void:
     btn_field.visible = v
     chk_round.visible = v
     speed_bar.visible = v
+    btn_bowl.visible = v
+    # keep messages clear of the mini pitch
+    lbl_msg.offset_top = 350.0 if v else 60.0
+    lbl_msg.offset_bottom = lbl_msg.offset_top + 60.0
+    lbl_sub.offset_top = lbl_msg.offset_bottom
+    lbl_sub.offset_bottom = lbl_sub.offset_top + 40.0
     if v:
         speed_bar.start()
     else:

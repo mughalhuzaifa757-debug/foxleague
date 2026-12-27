@@ -72,6 +72,8 @@ var ban: PanelContainer = null
 var ban_title: Label = null
 var ban_sub: Label = null
 var ban_bar: ColorRect = null
+var ban_logo: TextureRect = null
+var ban_num: Label = null
 var ban_tw: Tween = null
 var path_mi: MeshInstance3D = null
 var path_im: ImmediateMesh = null
@@ -82,6 +84,7 @@ var hold_t: float = 0.0
 var final_banner: Array = []
 
 # the eleven broadcast states: colour, tag
+const Gui := preload("res://gui.gd")
 const BAN := {
     "four": [Color(0.16, 0.5, 0.95), "FOUR"],
     "six": [Color(0.98, 0.55, 0.12), "SIX"],
@@ -127,27 +130,47 @@ func setup(game: Node) -> void:
     layer.add_child(btn_skip)
     ban = PanelContainer.new()
     var sb := StyleBoxFlat.new()
-    sb.bg_color = Color(0.05, 0.07, 0.12, 0.92)
-    sb.set_corner_radius_all(10)
-    sb.content_margin_left = 26.0
-    sb.content_margin_right = 26.0
-    sb.content_margin_top = 8.0
-    sb.content_margin_bottom = 10.0
+    sb.bg_color = Color(0.051, 0.071, 0.11, 0.95)
+    sb.set_corner_radius_all(14)
+    sb.content_margin_left = 0.0
+    sb.content_margin_right = 24.0
     ban.add_theme_stylebox_override("panel", sb)
-    var vb := VBoxContainer.new()
-    ban.add_child(vb)
+    ban.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var row := HBoxContainer.new()
+    row.add_theme_constant_override("separation", 20)
+    ban.add_child(row)
     ban_bar = ColorRect.new()
-    ban_bar.custom_minimum_size = Vector2(0.0, 6.0)
-    vb.add_child(ban_bar)
+    ban_bar.custom_minimum_size = Vector2(9.0, 120.0)
+    row.add_child(ban_bar)
+    ban_logo = TextureRect.new()
+    ban_logo.custom_minimum_size = Vector2(64.0, 64.0)
+    ban_logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    ban_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    ban_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    row.add_child(ban_logo)
+    var vb := VBoxContainer.new()
+    vb.alignment = BoxContainer.ALIGNMENT_CENTER
+    vb.add_theme_constant_override("separation", 0)
+    vb.custom_minimum_size = Vector2(300.0, 0.0)
+    row.add_child(vb)
     ban_title = Label.new()
-    ban_title.add_theme_font_size_override("font_size", 40)
+    ban_title.add_theme_font_size_override("font_size", 54)
+    ban_title.add_theme_font_override("font", Gui.bold())
     vb.add_child(ban_title)
     ban_sub = Label.new()
-    ban_sub.add_theme_font_size_override("font_size", 20)
-    ban_sub.add_theme_color_override("font_color", Color(0.8, 0.84, 0.92))
+    ban_sub.add_theme_font_size_override("font_size", 18)
+    ban_sub.add_theme_font_override("font", Gui.bold())
     vb.add_child(ban_sub)
+    ban_num = Label.new()
+    ban_num.add_theme_font_size_override("font_size", 44)
+    ban_num.add_theme_font_override("font", Gui.bold())
+    ban_num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    ban_num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    ban_num.custom_minimum_size = Vector2(120.0, 76.0)
+    ban_num.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    ban_num.add_theme_stylebox_override("normal", Gui.box(Gui.ORANGE, 10, Gui.ORANGE))
+    row.add_child(ban_num)
     ban.visible = false
-    ban.position = Vector2(60.0, 190.0)
     layer.add_child(ban)
     rcam = Camera3D.new()
     rcam.far = 500.0
@@ -179,6 +202,14 @@ func banner(kind: String, title: String = "", sub: String = "", dur: float = 2.6
     ban_title.add_theme_color_override("font_color", def[0])
     ban_sub.text = sub
     ban_sub.visible = sub != ""
+    ban_logo.visible = g.teams.has(g.bat_side)
+    if ban_logo.visible:
+        ban_logo.texture = Assets.logo(String(g.teams[g.bat_side]["id"]))
+    ban_num.text = "4" if kind == "four" else "6"
+    ban_num.visible = kind == "four" or kind == "six"
+    var k: float = get_viewport().get_visible_rect().size.y / 720.0
+    ban.scale = Vector2(k, k)
+    ban.position.y = 470.0 * k
     ban.visible = true
     ban.modulate.a = 0.0
     ban.position.x = -300.0
@@ -186,7 +217,7 @@ func banner(kind: String, title: String = "", sub: String = "", dur: float = 2.6
         ban_tw.kill()
     ban_tw = create_tween()
     ban_tw.set_parallel(true)
-    ban_tw.tween_property(ban, "position:x", 60.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+    ban_tw.tween_property(ban, "position:x", 32.0 * k, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
     ban_tw.tween_property(ban, "modulate:a", 1.0, 0.25)
     ban_tw.chain().tween_interval(dur)
     ban_tw.chain().tween_property(ban, "modulate:a", 0.0, 0.4)

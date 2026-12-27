@@ -248,7 +248,7 @@ func start(config: Dictionary, saved: Dictionary = {}) -> void:
     mui.field_pressed.connect(_open_field_editor)
     mui.length_picked.connect(_on_length_picked)
     radar = FieldMapS.new()
-    radar.position = Vector2(14.0, 58.0)
+    radar.position = Vector2(14.0, 100.0)
     radar.size = Vector2(150.0, 150.0)
     radar.visible = false
     radar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1333,7 +1333,7 @@ func _update_radar(delta: float) -> void:
     radar.show_ball = ball_node.visible
     var rs: float = UI.ui_scale(get_viewport().get_visible_rect().size)
     radar.scale = Vector2(rs, rs)
-    radar.position = Vector2(14.0, 58.0) * rs
+    radar.position = Vector2(14.0, 100.0) * rs
     radar.queue_redraw()
 
 
@@ -1346,7 +1346,7 @@ func _update_pitch_mini() -> void:
         return
     var rs: float = UI.ui_scale(get_viewport().get_visible_rect().size)
     pmini.scale = Vector2(rs, rs)
-    pmini.position = Vector2(172.0, 58.0) * rs
+    pmini.position = Vector2(172.0, 100.0) * rs
     pmini.striker_z = batter_a.position.z
     pmini.non_z = nonstriker_a.position.z
     pmini.ball_vis = false
@@ -3496,6 +3496,9 @@ func _update_hud() -> void:
     var ot: Dictionary = teams[bowl_side]
     d["opp_logo"] = Assets.logo(String(ot["id"]))
     d["code"] = bt["code"]
+    d["team_name"] = bt["name"]
+    d["bowl_name"] = ot["name"]
+    d["user_bowls"] = bowl_side == "user"
     d["opp_code"] = ot["code"]
     d["runs"] = int(inn["runs"])
     d["wkts"] = int(inn["wkts"])

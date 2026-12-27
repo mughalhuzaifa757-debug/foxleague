@@ -5,9 +5,22 @@ extends RefCounted
 const WHITE := Color(1, 1, 1)
 const GLASS := Color(0.05, 0.08, 0.14, 0.55)
 const BLUE := Color(0.25, 0.6, 1.0)
+const ORANGE := Color("fa8c1f")
+const PANEL := Color(0.051, 0.071, 0.11, 0.9)
+const EDGE := Color(1, 1, 1, 0.16)
+
+
 
 
 class Base extends Control:
+    func rbox(fill: Color, radius: int, edge: Color, width: int) -> StyleBoxFlat:
+        var s := StyleBoxFlat.new()
+        s.bg_color = fill
+        s.set_corner_radius_all(radius)
+        s.border_color = edge
+        s.set_border_width_all(width)
+        return s
+
     func _text(s: String, pos: Vector2, fsize: int, col: Color, width: float = -1.0) -> void:
         draw_string(ThemeDB.fallback_font, pos, s, HORIZONTAL_ALIGNMENT_CENTER, width, fsize, col)
 
@@ -27,14 +40,14 @@ class Base extends Control:
             draw_line(o, o + corner[2] * l, col, 3.0)
 
 
-## Joystick-style pad: drag the ball to move the landing spot over the pitch.
+## Small top-down pitch: drag to move the landing spot.
 class LandPad extends Base:
     signal changed
     var val: Vector2 = Vector2(0, 0.2)    # x right, y up (further down the pitch), -1..1
     var dragging: bool = false
 
     func _init() -> void:
-        custom_minimum_size = Vector2(200, 200)
+        custom_minimum_size = Vector2(140, 300)
         mouse_filter = Control.MOUSE_FILTER_STOP
 
     func _gui_input(ev: InputEvent) -> void:
@@ -48,7 +61,7 @@ class LandPad extends Base:
             accept_event()
 
     func _set_from(p: Vector2) -> void:
-        var v: Vector2 = (p - size * 0.5) / (size.x * 0.4)
+        var v: Vector2 = (p - size * 0.5) / Vector2(size.x * 0.38, size.y * 0.4)
         val = Vector2(clampf(v.x, -1.0, 1.0), clampf(-v.y, -1.0, 1.0))
         queue_redraw()
         changed.emit()
@@ -58,16 +71,15 @@ class LandPad extends Base:
         queue_redraw()
 
     func _draw() -> void:
-        var c: Vector2 = size * 0.5
-        var R: float = size.x * 0.4
-        _brackets(Rect2(Vector2(4, 4), size - Vector2(8, 8)), Color(1, 1, 1, 0.85))
-        var b: Vector2 = c + Vector2(val.x, -val.y) * R
-        for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
-            var tip: Vector2 = b + d * 36.0
-            var perp := Vector2(-d.y, d.x)
-            draw_colored_polygon(PackedVector2Array([tip + d * 9.0, tip - d * 4.0 + perp * 8.0, tip - d * 4.0 - perp * 8.0]), Color(0.25, 0.6, 1.0))
-        _ball(b, 24.0)
-        _text("LANDING SPOT", Vector2(0, size.y - 2.0), 15, Color(1, 1, 1, 0.8), size.x)
+        draw_style_box(rbox(PANEL, 12, EDGE, 1), Rect2(Vector2.ZERO, size))
+        for y in [32.0, size.y - 40.0]:
+            draw_rect(Rect2(16, y, size.x - 32, 3), Color(1, 1, 1, 0.8))
+        for y in [14.0, size.y - 30.0]:
+            draw_rect(Rect2(size.x * 0.5 - 14, y, 28, 8), ORANGE if y < 20.0 else Color.WHITE)
+        var at: Vector2 = size * 0.5 + Vector2(val.x * size.x * 0.38, -val.y * size.y * 0.4)
+        draw_dashed_line(Vector2(size.x * 0.5, size.y - 34.0), at, Color(1, 1, 1, 0.7), 2.0, 7.0)
+        draw_circle(at, 12.0, Color(ORANGE, 0.35))
+        draw_arc(at, 12.0, 0.0, TAU, 24, ORANGE, 3.0)
 
 
 ## The ball on a spring. Drag the ball: straight up = a straight ball. Pull it to a side and the
@@ -79,11 +91,11 @@ class SpringBall extends Base:
     var caption: String = "SWING"
 
     func _init() -> void:
-        custom_minimum_size = Vector2(230, 250)
+        custom_minimum_size = Vector2(200, 200)
         mouse_filter = Control.MOUSE_FILTER_STOP
 
     func _pivot() -> Vector2:
-        return Vector2(size.x * 0.5, size.y - 34.0)
+        return Vector2(size.x * 0.5, size.y * 0.5 + 40.0)
 
     func _gui_input(ev: InputEvent) -> void:
         if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
@@ -97,7 +109,7 @@ class SpringBall extends Base:
 
     func _set_from(p: Vector2) -> void:
         var d: Vector2 = p - _pivot()
-        val = Vector2(clampf(d.x / (size.x * 0.4), -1.0, 1.0), clampf(-d.y / (size.y - 90.0), 0.25, 1.0))
+        val = Vector2(clampf(d.x / (size.x * 0.4), -1.0, 1.0), clampf(-d.y / (size.y * 0.7), 0.25, 1.0))
         queue_redraw()
         changed.emit()
 
@@ -106,22 +118,15 @@ class SpringBall extends Base:
         queue_redraw()
 
     func _draw() -> void:
+        draw_style_box(rbox(PANEL, 12, EDGE, 1), Rect2(Vector2.ZERO, size))
+        draw_line(Vector2(16, size.y * 0.5), Vector2(size.x - 16, size.y * 0.5), EDGE, 2.0)
+        draw_line(Vector2(size.x * 0.5, 16), Vector2(size.x * 0.5, size.y - 32), EDGE, 2.0)
         var p0: Vector2 = _pivot()
-        var b: Vector2 = p0 + Vector2(val.x * size.x * 0.4, -val.y * (size.y - 90.0))
-        var ctrl := Vector2(p0.x, lerpf(p0.y, b.y, 0.65))
-        draw_circle(p0, 9.0, Color(1, 1, 1, 0.6))
-        var n: int = 6
-        for i in n:
-            var t: float = (float(i) + 0.6) / float(n)
-            var q: Vector2 = p0.lerp(ctrl, t).lerp(ctrl.lerp(b, t), t)
-            var t2: float = t + 0.04
-            var q2: Vector2 = p0.lerp(ctrl, t2).lerp(ctrl.lerp(b, t2), t2)
-            var d: Vector2 = (q2 - q).normalized()
-            var perp := Vector2(-d.y, d.x)
-            var sz: float = lerpf(8.0, 14.0, t)
-            draw_colored_polygon(PackedVector2Array([q + d * sz, q - d * sz * 0.2 + perp * sz, q - d * sz * 0.2 - perp * sz]), Color(0.25, 0.6, 1.0, lerpf(0.6, 1.0, t)))
-        _ball(b, 26.0)
-        _text(caption, Vector2(0, size.y - 2.0), 15, Color(1, 1, 1, 0.8), size.x)
+        var b: Vector2 = p0 + Vector2(val.x * size.x * 0.4, -val.y * (size.y * 0.7))
+        draw_line(p0, b, ORANGE, 3.0)
+        draw_circle(b, 13.0, ORANGE)
+        draw_arc(b, 13.0, 0.0, TAU, 24, Color.WHITE, 2.0)
+        _text(caption, Vector2(0, size.y - 10.0), 13, Color(1, 1, 1, 0.8), size.x)
 
 
 ## A bar with a marker that runs to and fro. Tap to stop it and bowl. The red end is a no-ball.
@@ -134,7 +139,7 @@ class SpeedBar extends Base:
     const NB_START := 0.93
 
     func _init() -> void:
-        custom_minimum_size = Vector2(320, 78)
+        custom_minimum_size = Vector2(68, 300)
         mouse_filter = Control.MOUSE_FILTER_STOP
         set_process(false)
 
@@ -174,21 +179,20 @@ class SpeedBar extends Base:
         return v >= NB_START
 
     func _draw() -> void:
-        var bw: float = size.x - 20.0
-        var bar := Rect2(Vector2(10, 6), Vector2(bw, 30))
-        var n: int = 24
+        var bar := Rect2(4, 0, 60, size.y)
+        var n: int = 30
         for i in n:
-            var t0: float = float(i) / float(n)
-            var col: Color = Color(0.2, 0.6, 1.0).lerp(Color(0.2, 0.85, 0.35), clampf(t0 * 2.0, 0.0, 1.0))
-            if t0 > 0.5:
-                col = Color(0.2, 0.85, 0.35).lerp(Color(1.0, 0.65, 0.1), clampf((t0 - 0.5) * 2.0, 0.0, 1.0))
-            if t0 >= NB_START - 0.02:
-                col = Color(0.9, 0.12, 0.12)
-            draw_rect(Rect2(bar.position + Vector2(bw * t0, 0), Vector2(bw / float(n) + 1.0, bar.size.y)), col)
+            var t: float = float(i) / float(n)   # 0 at the bottom
+            var col: Color = Color(0.13, 0.77, 0.37).lerp(Color(0.95, 0.77, 0.25), clampf(t * 1.6, 0.0, 1.0))
+            if t > 0.62:
+                col = Color(0.95, 0.77, 0.25).lerp(Color(0.95, 0.4, 0.2), clampf((t - 0.62) / 0.3, 0.0, 1.0))
+            if t >= NB_START - 0.02:
+                col = Color(0.88, 0.18, 0.24)
+            draw_rect(Rect2(bar.position.x, bar.end.y - bar.size.y * (t + 1.0 / n), bar.size.x, bar.size.y / n + 1.0), col)
         draw_rect(bar, Color(1, 1, 1, 0.9), false, 2.0)
-        var px: float = bar.position.x + bw * v
-        draw_colored_polygon(PackedVector2Array([Vector2(px, bar.position.y + bar.size.y + 2.0), Vector2(px - 11.0, bar.position.y + bar.size.y + 20.0), Vector2(px + 11.0, bar.position.y + bar.size.y + 20.0)]), Color(1, 1, 1))
-        _text("TAP TO BOWL  (red = no ball)", Vector2(0, size.y - 4.0), 15, Color(1, 1, 1, 0.85), size.x)
+        _text("NO BALL", Vector2(4, 16), 10, Color.WHITE, 60)
+        var py: float = bar.end.y - bar.size.y * v
+        draw_rect(Rect2(0, py - 4.0, size.x, 8), Color.WHITE)
 
 
 ## Batting direction pad: drag to aim, the direction stays until changed.
@@ -222,18 +226,18 @@ class DirPad extends Base:
 
     func _draw() -> void:
         var c: Vector2 = size * 0.5
-        var R: float = size.x * 0.4
-        draw_circle(c, size.x * 0.46, Color(0.05, 0.08, 0.14, 0.5))
-        draw_arc(c, R, 0.0, TAU, 48, Color(1, 1, 1, 0.5), 2.0)
-        draw_arc(c, R * 0.25, 0.0, TAU, 24, Color(1, 1, 1, 0.35), 2.0)
+        var R: float = size.x * 0.38
+        draw_circle(c, size.x * 0.5, PANEL)
+        draw_arc(c, size.x * 0.5, 0.0, TAU, 48, EDGE, 1.5)
+        for i in 24:
+            draw_arc(c, R, TAU * i / 24.0, TAU * (i + 0.55) / 24.0, 4, Color(1, 1, 1, 0.3), 2.0)
+        _text("OFF", Vector2(12, c.y + 5), 13, Color(1, 1, 1, 0.8), 40)
+        _text("LEG", Vector2(size.x - 52, c.y + 5), 13, Color(1, 1, 1, 0.8), 40)
         var tip: Vector2 = c + Vector2(val.x, -val.y) * R
-        draw_line(c, tip, Color(1.0, 0.85, 0.2), 6.0)
-        var d: Vector2 = Vector2(val.x, -val.y).normalized()
-        var perp := Vector2(-d.y, d.x)
-        draw_colored_polygon(PackedVector2Array([tip + d * 14.0, tip - d * 4.0 + perp * 12.0, tip - d * 4.0 - perp * 12.0]), Color(1.0, 0.85, 0.2))
-        draw_circle(c, 12.0, Color(1, 1, 1, 0.9))
-        _text("DIRECTION", Vector2(0, size.y - 4.0), 16, Color(1, 1, 1, 0.8), size.x)
-        _text("centre = defend", Vector2(0, 16.0), 14, Color(1, 1, 1, 0.55), size.x)
+        draw_line(c, tip, Color(ORANGE, 0.8), 3.0)
+        draw_circle(tip, 14.0, ORANGE)
+        draw_arc(tip, 14.0, 0.0, TAU, 24, Color.WHITE, 2.0)
+        _text("BAT DIRECTION", Vector2(0, size.y - 14.0), 11, Color(1, 1, 1, 0.8), size.x)
 
 
 ## Small picture of the crease: drag the batter to stand wider or further forward.
@@ -243,7 +247,7 @@ class StancePad extends Base:
     var dragging: bool = false
 
     func _init() -> void:
-        custom_minimum_size = Vector2(210, 120)
+        custom_minimum_size = Vector2(160, 160)
         mouse_filter = Control.MOUSE_FILTER_STOP
 
     func _gui_input(ev: InputEvent) -> void:
@@ -264,14 +268,13 @@ class StancePad extends Base:
         changed.emit()
 
     func _draw() -> void:
-        draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.08, 0.14, 0.45))
-        draw_rect(Rect2(size.x * 0.3, 0, size.x * 0.4, size.y), Color(0.7, 0.58, 0.38, 0.45))
-        draw_line(Vector2(size.x * 0.2, size.y * 0.5), Vector2(size.x * 0.8, size.y * 0.5), Color(1, 1, 1, 0.9), 2.0)
-        draw_line(Vector2(size.x * 0.2, size.y * 0.15), Vector2(size.x * 0.8, size.y * 0.15), Color(1, 1, 1, 0.5), 2.0)
+        draw_style_box(rbox(PANEL, 12, EDGE, 1), Rect2(Vector2.ZERO, size))
+        draw_line(Vector2(12, size.y * 0.5), Vector2(size.x - 12, size.y * 0.5), EDGE, 2.0)
+        draw_line(Vector2(size.x * 0.5, 12), Vector2(size.x * 0.5, size.y - 26), EDGE, 2.0)
         var at := Vector2(size.x * 0.5 + val.x * size.x * 0.38, size.y * 0.5 - val.y * size.y * 0.3)
-        draw_circle(at, 14.0, Color(1.0, 0.85, 0.2))
-        draw_arc(at, 14.0, 0.0, TAU, 20, Color(1, 1, 1), 2.0)
-        _text("STANCE", Vector2(0, size.y - 4.0), 15, Color(1, 1, 1, 0.8), size.x)
+        draw_circle(at, 11.0, ORANGE)
+        draw_arc(at, 11.0, 0.0, TAU, 20, Color.WHITE, 2.0)
+        _text("STANCE", Vector2(0, size.y - 10.0), 13, Color(1, 1, 1, 0.8), size.x)
 
 
 ## Red - yellow - green - yellow - red. The pointer slides to the green when the ball is in the hitting zone.
@@ -307,6 +310,7 @@ class RoundBtn extends Base:
     var on: bool = false
     var accent: Color = Color(0.2, 0.85, 0.35)
     var held: bool = false
+    var square: bool = false
 
     func _init(t: String = "", is_toggle: bool = false, r: float = 48.0, col: Color = Color(0.2, 0.85, 0.35)) -> void:
         text = t
@@ -334,11 +338,21 @@ class RoundBtn extends Base:
                 queue_redraw()
             accept_event()
 
+    ## Make it a rounded rectangle of this size instead of a circle.
+    func rect(w: float, h: float = 56.0) -> RoundBtn:
+        custom_minimum_size = Vector2(w, h)
+        square = true
+        return self
+
     func _draw() -> void:
-        var r: float = size.x * 0.5
-        var c := Vector2(r, r)
         var lit: bool = on or held
-        draw_circle(c, r - 2.0, accent.darkened(0.2) if lit else Color(0.08, 0.1, 0.16, 0.65))
-        draw_arc(c, r - 2.0, 0.0, TAU, 40, accent if lit else Color(1, 1, 1, 0.55), 4.0)
-        var fs: int = 22 if text.length() <= 4 else (16 if text.length() <= 6 else 13)
-        _text(text, Vector2(0, r + float(fs) * 0.35), fs, Color(1, 1, 1), size.x)
+        if not square:
+            var r: float = size.x * 0.5
+            var c := Vector2(r, r)
+            draw_circle(c, r - 1.0, ORANGE.darkened(0.2) if held else ORANGE)
+            draw_arc(c, r - 1.0, 0.0, TAU, 48, Color.WHITE, 2.0)
+            _text(text, Vector2(0, r + 8.0), 22, Color.WHITE, size.x)
+            return
+        var edge_col: Color = Color.WHITE if lit else (accent if accent == ORANGE else EDGE)
+        draw_style_box(rbox(ORANGE if lit else PANEL, 12, edge_col, 2), Rect2(Vector2.ZERO, size))
+        _text(text, Vector2(0, size.y * 0.5 + 5.0), 14, Color.WHITE, size.x)

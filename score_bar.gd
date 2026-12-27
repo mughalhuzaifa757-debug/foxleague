@@ -1,4 +1,5 @@
 extends Control
+const Gui := preload("res://gui.gd")
 ## In-match score bar in the 2026 T20 World Cup broadcast style.
 ## Left: batters. Centre: score, overs, chase line. Right: bowler and this over's balls.
 
@@ -11,17 +12,18 @@ var logo_b: TextureRect
 var bat_name: Array = []
 var bat_runs: Array = []
 var bat_balls: Array = []
-var lbl_teams: Label
 var lbl_score: Label
 var lbl_overs: Label
 var lbl_chase: Label
-var chase_box: PanelContainer
 var lbl_bowler: Label
 var lbl_fig: Label
 var dots: Control
 var dist_meter: Control
 var speed_panel: PanelContainer
 var speed_lbl: Label
+var placed: Array = []
+var back: ColorRect
+var edge: ColorRect
 
 
 class Dots extends Control:
@@ -142,125 +144,87 @@ func _logo() -> TextureRect:
     return t
 
 
+## Full-width bar along the bottom, on the 1280-wide design grid; extra phone width spreads the blocks.
+func _at(c: Control, x: float, y: float, w: float, h: float) -> void:
+    add_child(c)
+    c.position = Vector2(x, y)
+    c.size = Vector2(w, h)
+    placed.append([c, x, w])
+
+
+func _text(x: float, y: float, w: float, h: float, sz: int, col: Color = Color.WHITE) -> Label:
+    var l := _lbl(sz, col)
+    l.add_theme_font_override("font", Gui.bold())
+    l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    l.clip_text = true
+    _at(l, x, y, w, h)
+    return l
+
+
+func _relayout() -> void:
+    var spread: float = maxf(0.0, size.x - 1280.0)
+    for e in placed:
+        var c: Control = e[0]
+        var x: float = e[1]
+        if c == back or c == edge:
+            c.size.x = size.x
+        else:
+            c.position.x = x + spread * clampf((x - 32.0) / 960.0, 0.0, 1.0)
+
+
 func build() -> void:
     mouse_filter = Control.MOUSE_FILTER_IGNORE
     set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-    offset_left = 60
-    offset_right = -60
-    offset_top = -92
-    offset_bottom = -8
-    var row := HBoxContainer.new()
-    row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    row.add_theme_constant_override("separation", 6)
-    row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    add_child(row)
+    offset_left = 0
+    offset_right = 0
+    offset_top = -96
+    offset_bottom = 0
+    back = ColorRect.new()
+    back.color = Color(0.051, 0.071, 0.11, 0.95)
+    back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _at(back, 0, 0, 1280, 96)
+    edge = ColorRect.new()
+    edge.color = Gui.ORANGE
+    edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _at(edge, 0, 0, 1280, 2)
     logo_a = _logo()
-    row.add_child(logo_a)
-    # batters
-    var bp := PanelContainer.new()
-    bp.add_theme_stylebox_override("panel", _style(NAVY))
-    bp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    bp.size_flags_stretch_ratio = 1.15
-    bp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    row.add_child(bp)
-    var bv := VBoxContainer.new()
-    bv.add_theme_constant_override("separation", 0)
-    bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    bp.add_child(bv)
+    logo_a.custom_minimum_size = Vector2(48, 48)
+    _at(logo_a, 32, 12, 48, 48)
+    lbl_score = _text(92, 8, 240, 32, 25)
+    lbl_overs = _text(92, 40, 50, 22, 15, Gui.ORANGE)
+    lbl_chase = _text(144, 40, 196, 22, 13, Gui.DIM)
     for i in 2:
-        var h := HBoxContainer.new()
-        h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        var n := _lbl(23)
-        n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        n.clip_text = true
-        var r := _lbl(25, Color(1, 1, 1))
-        r.custom_minimum_size = Vector2(56, 0)
-        r.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-        var b := _lbl(21, Color(0.75, 0.78, 0.95))
-        b.custom_minimum_size = Vector2(52, 0)
-        b.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-        h.add_child(n)
-        h.add_child(r)
-        h.add_child(b)
-        bv.add_child(h)
-        bat_name.append(n)
-        bat_runs.append(r)
-        bat_balls.append(b)
-    # centre
-    var cp := PanelContainer.new()
-    cp.add_theme_stylebox_override("panel", _style(PURPLE))
-    cp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    cp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    row.add_child(cp)
-    var cv := VBoxContainer.new()
-    cv.add_theme_constant_override("separation", 0)
-    cv.alignment = BoxContainer.ALIGNMENT_CENTER
-    cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    cp.add_child(cv)
-    var top := HBoxContainer.new()
-    top.alignment = BoxContainer.ALIGNMENT_CENTER
-    top.add_theme_constant_override("separation", 14)
-    top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    cv.add_child(top)
-    lbl_teams = _lbl(20, Color(0.9, 0.85, 1.0))
-    lbl_score = _lbl(38, Color(1, 1, 1))
-    lbl_overs = _lbl(20, Color(0.9, 0.85, 1.0))
-    top.add_child(lbl_teams)
-    top.add_child(lbl_score)
-    top.add_child(lbl_overs)
-    chase_box = PanelContainer.new()
-    chase_box.add_theme_stylebox_override("panel", _style(PINK, 4))
-    chase_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    lbl_chase = _lbl(17)
-    lbl_chase.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    chase_box.add_child(lbl_chase)
-    cv.add_child(chase_box)
-    # bowler
-    var wp := PanelContainer.new()
-    wp.add_theme_stylebox_override("panel", _style(NAVY))
-    wp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    wp.size_flags_stretch_ratio = 1.15
-    wp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    row.add_child(wp)
-    var wv := VBoxContainer.new()
-    wv.add_theme_constant_override("separation", 2)
-    wv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    wp.add_child(wv)
-    var wh := HBoxContainer.new()
-    wh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    lbl_bowler = _lbl(23)
-    lbl_bowler.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    lbl_bowler.clip_text = true
-    lbl_fig = _lbl(24, Color(1, 0.9, 0.5))
-    wh.add_child(lbl_bowler)
-    wh.add_child(lbl_fig)
-    wv.add_child(wh)
+        var y: float = 9.0 + 29.0 * i
+        bat_name.append(_text(356, y, 220, 26, 17, Color.WHITE if i == 0 else Gui.DIM))
+        bat_runs.append(_text(576, y, 40, 26, 18))
+        bat_balls.append(_text(620, y, 48, 26, 14, Gui.DIM))
+        (bat_runs[i] as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    lbl_bowler = _text(696, 9, 260, 26, 17)
+    lbl_fig = _text(696, 38, 260, 26, 16, Gui.ORANGE)
+    var over := _text(980, 6, 240, 20, 11, Gui.DIM)
+    over.text = "THIS OVER"
     dots = Dots.new()
     dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    wv.add_child(dots)
+    _at(dots, 978, 24, 220, 38)
     logo_b = _logo()
-    row.add_child(logo_b)
-    # ball speed badge above the bowler's panel, six distance meter above the batters' panel
+    logo_b.custom_minimum_size = Vector2(44, 44)
+    _at(logo_b, 1204, 16, 44, 44)
+    # ball speed badge above the bowler's block, six distance meter above the batters' block
     speed_panel = PanelContainer.new()
-    speed_panel.add_theme_stylebox_override("panel", _style(Color(0.08, 0.03, 0.25, 0.92), 4))
+    speed_panel.add_theme_stylebox_override("panel", _style(Color(0.051, 0.071, 0.11, 0.93), 8))
     speed_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    speed_panel.anchor_left = 1.0
-    speed_panel.anchor_right = 1.0
-    speed_panel.offset_right = -72.0
-    speed_panel.offset_left = -240.0
-    speed_panel.offset_top = -40.0
-    speed_panel.offset_bottom = -4.0
-    speed_lbl = _lbl(24, Color(1.0, 0.9, 0.4))
+    speed_lbl = _lbl(18, Gui.ORANGE)
+    speed_lbl.add_theme_font_override("font", Gui.bold())
     speed_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     speed_panel.add_child(speed_lbl)
     speed_panel.visible = false
-    add_child(speed_panel)
+    _at(speed_panel, 1064, -520, 184, 40)
     dist_meter = DistMeter.new()
     dist_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    dist_meter.position = Vector2(72.0, -62.0)
-    dist_meter.size = Vector2(230.0, 56.0)
     dist_meter.visible = false
-    add_child(dist_meter)
+    _at(dist_meter, 356, -62, 230, 56)
+    resized.connect(_relayout)
+    _relayout.call_deferred()
     visible = false
 
 
@@ -282,6 +246,7 @@ func hide_six() -> void:
 
 func set_data(d: Dictionary) -> void:
     visible = true
+    _relayout.call_deferred()
     logo_a.texture = d.get("logo")
     logo_b.texture = d.get("opp_logo")
     var bats: Array = d.get("bats_list", [])
@@ -295,12 +260,16 @@ func set_data(d: Dictionary) -> void:
             bat_name[i].text = ""
             bat_runs[i].text = ""
             bat_balls[i].text = ""
-    lbl_teams.text = "%s v %s" % [d.get("code", ""), d.get("opp_code", "")]
-    lbl_score.text = "%d-%d" % [int(d.get("runs", 0)), int(d.get("wkts", 0))]
-    lbl_overs.text = "%s OVERS" % String(d.get("overs", "0.0"))
     var ch: String = String(d.get("chase", ""))
-    lbl_chase.text = ch.to_upper()
-    chase_box.visible = ch != ""
+    if bool(d.get("user_bowls", false)):
+        logo_a.texture = d.get("opp_logo")
+        logo_b.texture = d.get("logo")
+        lbl_score.text = "%s BOWL" % String(d.get("bowl_name", "")).to_upper()
+        lbl_chase.text = "%s %d/%d  %s" % [d.get("code", ""), int(d.get("runs", 0)), int(d.get("wkts", 0)), ch.to_upper()]
+    else:
+        lbl_score.text = "%s %d/%d" % [String(d.get("team_name", "")).to_upper(), int(d.get("runs", 0)), int(d.get("wkts", 0))]
+        lbl_chase.text = ch.to_upper()
+    lbl_overs.text = String(d.get("overs", "0.0"))
     lbl_bowler.text = String(d.get("bowler", ""))
     lbl_fig.text = String(d.get("fig", ""))
     var dd: Control = dots
