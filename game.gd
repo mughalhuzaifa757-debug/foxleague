@@ -4,6 +4,8 @@ extends Node3D
 signal exit_to_menu
 signal settings_requested
 
+const Ach := preload("res://achievements.gd")
+const Tour := preload("res://tournament.gd")
 const BallPhys := preload("res://ballphys.gd")
 const StadiumS := preload("res://stadium.gd")
 const ReplayS := preload("res://replay.gd")
@@ -168,7 +170,7 @@ func _notification(what: int) -> void:
 
 
 func _save_match(phase: String = "ball") -> void:
-    if inn.is_empty() or st == St.DONE or st == St.LOADING:
+    if cfg.get("nets", false) or inn.is_empty() or st == St.DONE or st == St.LOADING:
         return
     var d: Dictionary = {"v": 1, "phase": phase, "cfg": cfg, "inn": inn, "innings_done": innings_done, "inn_no": inn_no,
         "bat_side": bat_side, "bowl_side": bowl_side, "cur_bowler": cur_bowler, "last_bowler_name": last_bowler_name,
@@ -273,7 +275,10 @@ func start(config: Dictionary, saved: Dictionary = {}) -> void:
     mui.set_msg("")
     Sfx.crowd_start()
     if saved.is_empty():
-        _begin_toss()
+        if cfg.get("nets", false):
+            _after_toss(true)
+        else:
+            _begin_toss()
     else:
         _resume_match(saved)
 
@@ -2747,6 +2752,27 @@ func _boundary(r: int) -> void:
     _finish_ball({"runs": r, "boundary": true, "text": "SIX!" if r == 6 else "FOUR!", "legal": true})
 
 
+# ================================================================== achievements
+
+func _award(id: String) -> void:
+    if cfg.get("nets", false):
+        return
+    var title: String = Ach.unlock(id)
+    if title == "":
+        return
+    Sfx.play("achievement_unlocked_fanfare", -3.0)
+    var l: Label = UI.hud_label(mui, 28)
+    l.text = "★ Achievement: " + title
+    l.add_theme_color_override("font_color", UI.ACCENT)
+    l.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+    l.grow_horizontal = Control.GROW_DIRECTION_BOTH
+    l.position.y = 96.0 + 36.0 * float(get_tree().get_nodes_in_group("ach_toast").size())
+    l.add_to_group("ach_toast")
+    get_tree().create_timer(3.0).timeout.connect(func():
+        if is_instance_valid(l):
+            l.queue_free())
+
+
 # ================================================================== scoring
 
 func _keeper_name() -> String:
@@ -2911,6 +2937,18 @@ func _finish_ball(r: Dictionary) -> void:
     mui.set_msg(msg, lab if not is_w else "")
     if is_w:
         _clip(batter_a, ["bat_bowled_reaction_v2" if String(r.get("kind", "")) == "bowled" else "", "bat_bowled_stumps_hit_reaction" if String(r.get("kind", "")) == "bowled" else ("bat_lbw_reaction" if String(r.get("kind", "")) == "lbw" else ("bat_run_out_fall" if String(r.get("kind", "")) == "runout" else "bat_caught_reaction"))], false)
+    if bat_side == "user":
+        if bool(r.get("boundary", false)) and (runs == 4 or runs == 6):
+            _award("first_four" if runs == 4 else "first_six")
+        if int(ss["runs"]) >= 50:
+            _award("fifty")
+        if int(ss["runs"]) >= 100:
+            _award("hundred")
+    elif is_w:
+        if String(r.get("kind", "")) != "runout":
+            _award("wicket")
+        if msg.begins_with("HAT-TRICK!"):
+            _award("hattrick")
     shot = {}
     _update_hud()
     # bowler celebrates / drops head
@@ -3073,6 +3111,14 @@ func _fix_positions() -> void:
 
 func _handle_wicket() -> void:
     _walk_finish()
+    if cfg.get("nets", false):
+        # practice: the same batter carries on
+        var s: Dictionary = inn["stats"][int(inn["striker"])]
+        s["out"] = ""
+        s["in"] = true
+        _fix_positions()
+        _check_end_conditions()
+        return
     if int(inn["wkts"]) >= 10:
         _innings_end()
         return
@@ -3150,7 +3196,7 @@ func _check_end_conditions() -> void:
     if inn_no == 2 and int(inn["runs"]) >= int(inn["target"]):
         _innings_end()
         return
-    if int(inn["wkts"]) >= 10 or balls >= total_overs * 6:
+    if (int(inn["wkts"]) >= 10 and not cfg.get("nets", false)) or balls >= total_overs * 6:
         _innings_end()
         return
     if over_done:
@@ -3211,9 +3257,17 @@ func _match_over() -> void:
     else:
         txt = "The match is tied!"
     result_text = txt
+    if cfg.has("tour"):
+        var full: int = total_overs * 6
+        var ia: int = int(teams[a["side"]]["idx"])
+        var ib: int = int(teams[b["side"]]["idx"])
+        if Tour.record(cfg["tour"], ia, int(a["runs"]), full if int(a["wkts"]) >= 10 else int(a["balls"]), ib, int(b["runs"]), full if int(b["wkts"]) >= 10 else int(b["balls"])):
+            _award("champion")
     var user_name: String = teams["user"]["name"]
     var head: String = "You won!" if txt.begins_with(user_name) else ("Match tied" if txt.begins_with("The match") else "You lost")
     Sfx.play("win_jingle" if head == "You won!" else "lose_jingle")
+    if head == "You won!":
+        _award("win")
     mui.set_msg("")
     done_head = head
     done_body = "%s\n%s %d/%d (%s)\n%s %d/%d (%s)" % [txt, a["team"], int(a["runs"]), int(a["wkts"]), _overs_text(int(a["balls"])), b["team"], int(b["runs"]), int(b["wkts"]), _overs_text(int(b["balls"]))]

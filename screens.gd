@@ -6,6 +6,8 @@ signal resume_match
 signal settings_applied
 
 const UI := preload("res://ui_kit.gd")
+const Extras := preload("res://extras.gd")
+var extras: RefCounted
 
 var btn_resume: Button = null
 var cfg: Dictionary = {}
@@ -88,20 +90,8 @@ func _process(_d: float) -> void:
 # ------------------------------------------------------------------ menu
 
 func _build_menu() -> void:
-    var d: Dictionary = UI.make_panel(self, 600.0)
-    panels["menu"] = d["panel"]
-    var box: VBoxContainer = d["box"]
-    box.add_child(UI.label("FOX League", 46, UI.ACCENT))
-    box.add_child(UI.label("Build 2 - full T20 match   (APK build %d)" % Settings.BUILD_NO, 22))
-    lbl_bench = UI.wrap_label("", 20, 540.0)
-    box.add_child(lbl_bench)
-    btn_resume = UI.button("Resume match", func(): resume_match.emit(), 540.0, 66.0)
-    btn_resume.visible = false
-    box.add_child(btn_resume)
-    box.add_child(UI.button("Play match", _on_play, 540.0, 66.0))
-    box.add_child(UI.button("Settings", _on_settings_from_menu, 540.0, 66.0))
-    if not Assets.ok:
-        box.add_child(UI.wrap_label("Warning: the character packs did not load, so simple shapes will be used.", 20, 540.0))
+    extras = Extras.new(self)
+    extras.build()
 
 
 func _on_play() -> void:
