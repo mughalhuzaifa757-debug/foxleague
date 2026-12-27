@@ -1,0 +1,3 @@
+# Godot cache and generated import files
+.godot/
+/icon*.png.import
