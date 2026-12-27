@@ -1,124 +1,91 @@
 extends Control
-## Match summary card in the T20 World Cup final style: both innings side by side,
-## top batters and bowlers, and a result bar.
+## Match result screen, laid out as in the UI design.
 
 signal scorecard_pressed
 signal menu_pressed
 
-const UI := preload("res://ui_kit.gd")
-const PINK := Color(0.86, 0.2, 0.62)
-const PURPLE := Color(0.3, 0.1, 0.52)
-const NAVY := Color(0.1, 0.06, 0.3)
-const WHITE := Color(1, 1, 1)
+const Gui := preload("res://gui.gd")
 
 
-func _panel(col: Color, r: int = 0) -> PanelContainer:
-    var p := PanelContainer.new()
-    var s := StyleBoxFlat.new()
-    s.bg_color = col
-    s.set_corner_radius_all(r)
-    s.content_margin_left = 14
-    s.content_margin_right = 14
-    s.content_margin_top = 3
-    s.content_margin_bottom = 3
-    p.add_theme_stylebox_override("panel", s)
-    return p
+func _short(n: String) -> String:
+    var s: String = n.replace(" (c)", "").replace(" †", "")
+    var p: PackedStringArray = s.split(" ")
+    return ("%s. %s" % [p[0].left(1), p[-1]]).to_upper() if p.size() > 1 else s.to_upper()
 
 
-func _cell(text: String, w: float, right: bool, col: Color, size: int = 22) -> Label:
-    var l := UI.label(text, size, col)
-    if w > 0.0:
-        l.custom_minimum_size = Vector2(w, 0)
-    else:
-        l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    l.clip_text = true
-    if right:
-        l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-    return l
-
-
-func _line(cells: Array, bg: Color) -> PanelContainer:
-    var p := _panel(bg)
-    var h := HBoxContainer.new()
-    h.add_theme_constant_override("separation", 6)
-    for c in cells:
-        h.add_child(c)
-    p.add_child(h)
-    return p
-
-
-func _column(iv: Dictionary, logo: Texture2D) -> VBoxContainer:
-    var v := VBoxContainer.new()
-    v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    v.add_theme_constant_override("separation", 0)
-    var head := _line([_cell("%d-%d" % [int(iv["runs"]), int(iv["wkts"])], 0, false, WHITE, 30)], PINK)
-    v.add_child(head)
-    var bats: Array = iv["batters"].duplicate()
-    bats.sort_custom(func(a, b): return int(a["r"]) > int(b["r"]))
-    for k in mini(4, bats.size()):
-        var b: Dictionary = bats[k]
-        var nm: String = String(b["name"]).replace(" (c)", "").replace(" †", "").split(" ")[-1].to_upper()
-        var star: String = "*" if (String(b["how"]) == "not out" or String(b["how"]) == "batting") else ""
-        v.add_child(_line([_cell(nm, 0, false, Color(0.1, 0.05, 0.3)), _cell(str(int(b["r"])) + star, 70, true, Color(0.1, 0.05, 0.3), 24), _cell(str(int(b["b"])), 60, true, Color(0.4, 0.4, 0.55), 20)], Color(0.96, 0.95, 0.99)))
-    v.add_child(_line([_cell("%s OVERS" % iv["overs"], 0, false, WHITE, 22)], PINK))
-    var bw: Array = iv["bowlers"].duplicate()
-    bw.sort_custom(func(a, b): return int(a["w"]) > int(b["w"]) if int(a["w"]) != int(b["w"]) else int(a["r"]) < int(b["r"]))
-    for k in mini(3, bw.size()):
-        var w: Dictionary = bw[k]
-        var nm2: String = String(w["name"]).split(" ")[-1].to_upper()
-        v.add_child(_line([_cell(nm2, 0, false, Color(0.1, 0.05, 0.3)), _cell("%d-%d" % [int(w["w"]), int(w["r"])], 90, true, Color(0.1, 0.05, 0.3), 24), _cell(String(w["o"]), 60, true, Color(0.4, 0.4, 0.55), 20)], Color(0.96, 0.95, 0.99)))
-    return v
+func _logo(g, tex: Texture2D, r: Rect2) -> void:
+    var t := TextureRect.new()
+    t.texture = tex
+    t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    g.stage.add_child(t)
+    t.position = r.position
+    t.size = r.size
 
 
 func build(innings: Array, result: String, logos: Array) -> void:
-    UI.fit(self)
-    var bg := ColorRect.new()
-    bg.color = Color(0.02, 0.02, 0.08, 0.93)
-    bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    add_child(bg)
-    var root := VBoxContainer.new()
-    root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    root.offset_left = 230
-    root.offset_right = -230
-    root.offset_top = 14
-    root.offset_bottom = -14
-    root.add_theme_constant_override("separation", 0)
-    add_child(root)
-    var top := _line([], Color(1, 1, 1))
-    var th: HBoxContainer = top.get_child(0)
-    for i in 2:
-        if i >= innings.size():
-            break
-        var lg := TextureRect.new()
-        lg.custom_minimum_size = Vector2(54, 54)
-        lg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-        lg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-        if i < logos.size():
-            lg.texture = logos[i]
-        var nl := _cell(String(innings[i]["team"]).to_upper(), 0, i == 1, Color(0.1, 0.05, 0.3), 34)
-        if i == 0:
-            th.add_child(lg)
-            th.add_child(nl)
-        else:
-            th.add_child(nl)
-            th.add_child(lg)
-    root.add_child(top)
-    root.add_child(_line([_cell("FOX LEAGUE  ·  MATCH SUMMARY", 0, false, Color(0.85, 0.8, 1.0), 20)], PURPLE))
-    var cols := HBoxContainer.new()
-    cols.add_theme_constant_override("separation", 0)
-    root.add_child(cols)
+    set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    var g = Gui.new("bg_menu")
+    add_child(g)
+    g.panel(Rect2(32, 24, 1216, 92), Gui.PANEL, 16, Gui.ORANGE)
+    g.panel(Rect2(58, 54, 128, 32), Gui.ORANGE, 16, Gui.ORANGE)
+    g.label(Rect2(58, 54, 128, 32), "RESULT", 14, Color.WHITE, 1)
+    var res: String = result.to_upper()
+    g.label(Rect2(212, 24, 1010, 92), res, 34 if res.length() < 46 else 26)
+    var bats: Array = []
+    var bowls: Array = []
+    var merit := {}
     for i in mini(2, innings.size()):
-        var lg2: Texture2D = logos[i] if i < logos.size() else null
-        cols.add_child(_column(innings[i], lg2))
-    var rb := _line([_cell(result.to_upper(), 0, false, Color(1, 0.9, 0.5), 28)], NAVY)
-    (rb.get_child(0).get_child(0) as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    root.add_child(rb)
-    var sp := Control.new()
-    sp.custom_minimum_size = Vector2(0, 12)
-    root.add_child(sp)
-    var br := HBoxContainer.new()
-    br.alignment = BoxContainer.ALIGNMENT_CENTER
-    br.add_theme_constant_override("separation", 16)
-    br.add_child(UI.button("Full scorecard", func(): scorecard_pressed.emit(), 300.0, 56.0))
-    br.add_child(UI.button("Main menu", func(): menu_pressed.emit(), 260.0, 56.0))
-    root.add_child(br)
+        var iv: Dictionary = innings[i]
+        var x: float = 32 + 620 * i
+        g.panel(Rect2(x, 134, 596, 86), Gui.PANEL, 14, Gui.ORANGE if result.begins_with(String(iv["team"])) else Gui.EDGE)
+        if i < logos.size():
+            _logo(g, logos[i], Rect2(x + 20, 152, 50, 50))
+        g.label(Rect2(x + 86, 134, 300, 86), String(iv["team"]).to_upper(), 26)
+        g.label(Rect2(x + 376, 144, 200, 42), "%d/%d" % [int(iv["runs"]), int(iv["wkts"])], 34, Color.WHITE, 2)
+        g.label(Rect2(x + 376, 186, 200, 24), "%s OVERS" % iv["overs"], 13, Gui.DIM, 2)
+        var other: String = String(innings[1 - i]["team"]) if innings.size() > 1 else ""
+        for b in iv["batters"]:
+            var n: String = _short(String(b["name"]))
+            bats.append([int(b["r"]), int(b["b"]), n, String(iv["team"]), String(b["sr"]), String(b["how"]) == "not out"])
+            var key: String = n + "|" + String(iv["team"])
+            merit[key] = merit.get(key, {"name": n, "team": String(iv["team"]), "pts": 0.0, "bat": "", "bowl": ""})
+            merit[key]["pts"] += float(b["r"])
+            merit[key]["bat"] = "%d (%d)" % [int(b["r"]), int(b["b"])]
+        for w in iv["bowlers"]:
+            var n2: String = _short(String(w["name"]))
+            bowls.append([int(w["w"]), int(w["r"]), n2, other, String(w["o"]), String(w["eco"])])
+            var key2: String = n2 + "|" + other
+            merit[key2] = merit.get(key2, {"name": n2, "team": other, "pts": 0.0, "bat": "", "bowl": ""})
+            merit[key2]["pts"] += 22.0 * float(w["w"])
+            merit[key2]["bowl"] = "%d/%d (%s)" % [int(w["w"]), int(w["r"]), w["o"]]
+    bats.sort_custom(func(a, b): return a[0] > b[0])
+    bowls.sort_custom(func(a, b): return a[0] > b[0] if a[0] != b[0] else a[1] < b[1])
+    var best: Dictionary = {}
+    for k in merit:
+        if best.is_empty() or merit[k]["pts"] > best["pts"]:
+            best = merit[k]
+    g.panel(Rect2(32, 240, 360, 350), Gui.PANEL, 14, Gui.ORANGE)
+    g.label(Rect2(32, 252, 360, 24), "PLAYER OF THE MATCH", 13, Gui.ORANGE, 1)
+    g.icon(Rect2(156, 290, 112, 112), "fox")
+    if not best.is_empty():
+        g.label(Rect2(32, 416, 360, 36), best["name"], 27, Color.WHITE, 1)
+        g.label(Rect2(32, 452, 360, 22), String(best["team"]).to_upper(), 13, Gui.DIM, 1)
+        var line: String = "  ·  ".join(PackedStringArray([best["bat"], best["bowl"]].filter(func(t): return t != "")))
+        g.panel(Rect2(56, 500, 312, 56), Gui.ROW, 10)
+        g.label(Rect2(56, 500, 312, 56), line, 18, Gui.ORANGE, 1)
+    for c in [[412, "TOP 3 BATTERS", bats], [840, "TOP 3 BOWLERS", bowls]]:
+        g.panel(Rect2(c[0], 240, 408, 350))
+        g.label(Rect2(c[0] + 20, 252, 300, 24), c[1], 13, Gui.ORANGE)
+        var list: Array = c[2]
+        for k in mini(3, list.size()):
+            var e: Array = list[k]
+            var y: float = 290 + 96 * k
+            g.panel(Rect2(c[0] + 18, y, 372, 82), Gui.ROW, 10)
+            g.label(Rect2(c[0] + 34, y + 14, 200, 30), e[2], 19)
+            g.label(Rect2(c[0] + 34, y + 46, 200, 22), String(e[3]).to_upper(), 12, Gui.DIM)
+            var bat: bool = c[1] == "TOP 3 BATTERS"
+            g.label(Rect2(c[0] + 220, y + 14, 154, 30), ("%d%s (%d)" % [e[0], "*" if e[5] else "", e[1]]) if bat else ("%d / %d" % [e[0], e[1]]), 22, Color.WHITE, 2)
+            g.label(Rect2(c[0] + 220, y + 46, 154, 22), ("SR %s" % e[4]) if bat else ("%s OV · %s" % [e[4], e[5]]), 12, Gui.ORANGE, 2)
+    g.button(Rect2(32, 612, 220, 76), "HOME", func(): menu_pressed.emit())
+    g.button(Rect2(1008, 612, 240, 76), "SCORECARD", func(): scorecard_pressed.emit(), true)
