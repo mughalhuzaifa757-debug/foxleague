@@ -4,7 +4,7 @@
 No old animations. Every clip new and better than Build 2. Shoulders fixed. Short replies. Game rules never change.
 
 ## True state (27 Dec)
-- IN THE GAME: 11 loop clips from the Gemini generator (run, sprint, jog, walk, dejected walk, batter running, fielder ready, both keeper stances),
+- IN THE GAME: 10 loop clips from the Gemini generator (chase run, sprint, jog, walk, dejected walk, batter running, fielder ready, both keeper stances),
   in fox_clips.json, loaded by fox_clips.gd. Rebuild: tools/build_fox_clips.py. They play well on our skeleton (same 206 names).
 - NOT IN: Gemini batting (arms behind head, bat overhead: wrong in the clip data itself), bowling (stands still, no run-up),
   several umpire signals (arms cross behind head), and all other one-shot clips (not yet checked against contact/release timing).
