@@ -2,7 +2,7 @@ extends RefCounted
 ## Small helpers to build the menus and the match HUD in code.
 
 const ACCENT := Color(0.98, 0.55, 0.12)
-const DARK := Color(0.05, 0.07, 0.11, 0.93)
+const DARK := Color(0.051, 0.071, 0.11, 0.93)
 
 
 static func box(c: Color, radius: int = 12, border: Color = Color(0, 0, 0, 0), bw: int = 0) -> StyleBoxFlat:
@@ -22,7 +22,7 @@ static func box(c: Color, radius: int = 12, border: Color = Color(0, 0, 0, 0), b
 static func make_theme() -> Theme:
     var th := Theme.new()
     th.default_font_size = 24
-    th.set_stylebox("normal", "Button", box(Color(0.16, 0.2, 0.28, 1.0)))
+    th.set_stylebox("normal", "Button", box(Color(0.11, 0.13, 0.18, 1.0), 12, Color(1, 1, 1, 0.14), 1))
     th.set_stylebox("hover", "Button", box(Color(0.22, 0.27, 0.36, 1.0)))
     th.set_stylebox("pressed", "Button", box(ACCENT.darkened(0.15)))
     th.set_stylebox("disabled", "Button", box(Color(0.12, 0.13, 0.16, 1.0)))

@@ -276,7 +276,7 @@ func start(config: Dictionary, saved: Dictionary = {}) -> void:
     Sfx.crowd_start()
     if saved.is_empty():
         if cfg.get("nets", false):
-            _after_toss(true)
+            _after_toss(not cfg.get("nets_bowling", false))
         else:
             _begin_toss()
     else:
@@ -884,6 +884,17 @@ func _max_overs() -> int:
 
 func _eligible_bowlers() -> Array:
     var out: Array = []
+    if cfg.get("nets", false) and bat_side == "user":
+        var want: String = String(cfg.get("nets_type", "fast"))
+        for p in teams[bowl_side]["order"]:
+            var bt: String = String(p["btype"])
+            if bt == "":
+                continue
+            var kind: String = "spin" if Data.BOWL_TYPES[bt]["spin"] else ("fast" if bt in ["fast", "lafast"] else "medium")
+            if kind == want:
+                out.append(p)
+        if not out.is_empty():
+            return out
     for p in teams[bowl_side]["order"]:
         if String(p["btype"]) == "":
             continue
@@ -2937,6 +2948,12 @@ func _finish_ball(r: Dictionary) -> void:
     mui.set_msg(msg, lab if not is_w else "")
     if is_w:
         _clip(batter_a, ["bat_bowled_reaction_v2" if String(r.get("kind", "")) == "bowled" else "", "bat_bowled_stumps_hit_reaction" if String(r.get("kind", "")) == "bowled" else ("bat_lbw_reaction" if String(r.get("kind", "")) == "lbw" else ("bat_run_out_fall" if String(r.get("kind", "")) == "runout" else "bat_caught_reaction"))], false)
+    if cfg.get("nets", false) and bat_side == "user" and legal:
+        var cf := ConfigFile.new()
+        cf.load("user://fox_nets.cfg")
+        cf.set_value("nets", "balls", int(cf.get_value("nets", "balls", 0)) + 1)
+        cf.set_value("nets", "runs", int(cf.get_value("nets", "runs", 0)) + (0 if is_w else runs))
+        cf.save("user://fox_nets.cfg")
     if bat_side == "user":
         if bool(r.get("boundary", false)) and (runs == 4 or runs == 6):
             _award("first_four" if runs == 4 else "first_six")
@@ -3199,6 +3216,11 @@ func _check_end_conditions() -> void:
     if (int(inn["wkts"]) >= 10 and not cfg.get("nets", false)) or balls >= total_overs * 6:
         _innings_end()
         return
+    var limit: int = int(cfg.get("nets_balls", 0))
+    if cfg.get("nets", false) and limit > 0 and balls >= limit:
+        st = St.BREAK
+        mui.ask("nets_done", "Practice done", "%d runs from %d balls" % [int(inn["runs"]), balls], ["Go again", "Main menu"], 60.0)
+        return
     if over_done:
         _over_complete()
         return
@@ -3298,6 +3320,19 @@ func _on_answered(tag: String, idx: int) -> void:
             _start_innings()
         else:
             _open_scorecard(_ask_break)
+    elif tag == "nets_done":
+        if idx == 0:
+            inn["balls"] = 0
+            inn["runs"] = 0
+            inn["wkts"] = 0
+            inn["extras"] = 0
+            inn["legal_in_over"] = 0
+            inn["over_runs"] = 0
+            inn["over_log"] = []
+            _update_hud()
+            _choose_bowler()
+        else:
+            exit_to_menu.emit()
     elif tag == "done":
         if idx == 0:
             _open_scorecard(_ask_done)

@@ -63,8 +63,8 @@ func _ready() -> void:
 
 
 func show_panel(name: String) -> void:
-    if name == "menu" and btn_resume != null:
-        btn_resume.visible = FileAccess.file_exists("user://match_save.dat")
+    if name == "menu" and extras != null:
+        extras.refresh_home()
     for k in panels.keys():
         panels[k].visible = (k == name)
     if name == "settings":
@@ -662,50 +662,63 @@ func _on_go_toss() -> void:
 # ------------------------------------------------------------------ settings
 
 func _build_settings() -> void:
-    var d: Dictionary = UI.make_panel(self, 960.0, true)
-    panels["settings"] = d["panel"]
-    var box: VBoxContainer = d["box"]
-    box.add_child(UI.label("Settings", 34, UI.ACCENT))
-    var scroll := ScrollContainer.new()
-    scroll.custom_minimum_size = Vector2(0, 120)
-    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    box.add_child(scroll)
-    var inner := VBoxContainer.new()
-    inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    inner.add_theme_constant_override("separation", 10)
-    scroll.add_child(inner)
-
-    chk_music = CheckButton.new()
-    chk_music.toggled.connect(_on_music)
-    UI.row(inner, "Music", chk_music)
+    var g = preload("res://gui.gd").new("bg_menu")
+    add_child(g)
+    panels["settings"] = g
+    g.visible = false
+    g.header("SETTINGS", _on_settings_back)
+    var cols: Array = []
+    for e in [[32, 600, "AUDIO & VISUALS"], [656, 592, "CONTROLS, CAMERA & SUPPORT"]]:
+        g.panel(Rect2(e[0], 112, e[1], 484))
+        g.label(Rect2(e[0] + 24, 126, e[1] - 48, 24), e[2], 13, g.ORANGE)
+        var scroll := ScrollContainer.new()
+        scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+        g.stage.add_child(scroll)
+        scroll.position = Vector2(e[0] + 24, 162)
+        scroll.size = Vector2(e[1] - 40, 420)
+        var v := VBoxContainer.new()
+        v.custom_minimum_size = Vector2(e[1] - 56, 0)
+        v.add_theme_constant_override("separation", 12)
+        scroll.add_child(v)
+        cols.append(v)
+    var left: VBoxContainer = cols[0]
+    var right: VBoxContainer = cols[1]
     chk_sfx = CheckButton.new()
     chk_sfx.toggled.connect(_on_sfx)
-    UI.row(inner, "Sound effects", chk_sfx)
+    UI.row(left, "Sound FX", chk_sfx)
     sld_master = HSlider.new()
     sld_master.max_value = 1.0
     sld_master.step = 0.05
-    sld_master.custom_minimum_size = Vector2(400, 30)
+    sld_master.custom_minimum_size = Vector2(260, 30)
     sld_master.value_changed.connect(_on_master)
-    UI.row(inner, "Game volume", sld_master)
+    UI.row(left, "Game volume", sld_master)
+    chk_music = CheckButton.new()
+    chk_music.toggled.connect(_on_music)
+    UI.row(left, "Music", chk_music)
     sld_music = HSlider.new()
     sld_music.max_value = 1.0
     sld_music.step = 0.05
-    sld_music.custom_minimum_size = Vector2(400, 30)
+    sld_music.custom_minimum_size = Vector2(260, 30)
     sld_music.value_changed.connect(_on_musicvol)
-    UI.row(inner, "Music volume", sld_music)
+    UI.row(left, "Music volume", sld_music)
     opt_preset = OptionButton.new()
     for n in Settings.PRESET_NAMES:
         opt_preset.add_item(n)
     opt_preset.item_selected.connect(_on_preset)
-    UI.row(inner, "Graphics", opt_preset)
+    UI.row(left, "Graphics", opt_preset)
     chk_shadows = CheckButton.new()
     chk_shadows.toggled.connect(_on_shadows)
-    UI.row(inner, "Shadows", chk_shadows)
+    UI.row(left, "Shadows", chk_shadows)
     opt_fps = OptionButton.new()
     opt_fps.add_item("30 FPS")
     opt_fps.add_item("60 FPS")
     opt_fps.item_selected.connect(_on_fps)
-    UI.row(inner, "Frame rate", opt_fps)
+    UI.row(left, "Frame rate", opt_fps)
+    lbl_lock = UI.wrap_label("", 16, 520.0)
+    left.add_child(lbl_lock)
+    lbl_rec = UI.wrap_label("", 16, 520.0)
+    left.add_child(lbl_rec)
+
     opt_batcam = OptionButton.new()
     opt_bowlcam = OptionButton.new()
     for n in Settings.CAM_NAMES:
@@ -713,33 +726,33 @@ func _build_settings() -> void:
         opt_bowlcam.add_item(n)
     opt_batcam.item_selected.connect(_on_batcam)
     opt_bowlcam.item_selected.connect(_on_bowlcam)
-    UI.row(inner, "Camera when batting", opt_batcam, 300.0)
-    UI.row(inner, "Camera when bowling", opt_bowlcam, 300.0)
+    UI.row(right, "Batting camera", opt_batcam, 190.0)
+    UI.row(right, "Bowling camera", opt_bowlcam, 190.0)
     chk_landing = CheckButton.new()
-    chk_landing.text = "Show where the ball will land when batting"
+    chk_landing.text = "Show where the ball will land"
     chk_landing.toggled.connect(_on_landing_toggled)
-    inner.add_child(chk_landing)
+    right.add_child(chk_landing)
     chk_timing = CheckButton.new()
-    chk_timing.text = "Show the batting timing bar"
+    chk_timing.text = "Batting timing bar"
     chk_timing.toggled.connect(_on_timing_toggled)
-    inner.add_child(chk_timing)
+    right.add_child(chk_timing)
     chk_adv = CheckButton.new()
-    chk_adv.text = "Advanced batting buttons (ADVANCE, STANCE, LEAVE)"
+    chk_adv.text = "ADVANCE, STANCE and LEAVE buttons"
     chk_adv.toggled.connect(_on_adv_toggled)
-    inner.add_child(chk_adv)
+    right.add_child(chk_adv)
     chk_pro = CheckButton.new()
-    chk_pro.text = "Professional batting controls (direction pad + HIT button). Off: tap anywhere to hit"
+    chk_pro.text = "Direction pad + HIT button"
     chk_pro.toggled.connect(_on_pro_toggled)
-    inner.add_child(chk_pro)
-    lbl_lock = UI.wrap_label("", 20, 880.0)
-    inner.add_child(lbl_lock)
-    lbl_rec = UI.wrap_label("", 20, 880.0)
-    inner.add_child(lbl_rec)
-    lbl_device = UI.wrap_label("", 20, 880.0)
-    inner.add_child(lbl_device)
-    var row := UI.hbox(box)
-    row.add_child(UI.button("Use recommended", _on_recommended, 300.0))
-    row.add_child(UI.button("Back", _on_settings_back, 200.0))
+    right.add_child(chk_pro)
+    for t in ["Left-hand controls", "Language: Urdu / Hindi"]:
+        right.add_child(UI.button(t + "  (coming soon)", func(): extras.open_soon("settings"), 500.0, 52.0))
+    right.add_child(UI.button("Report a bug", func(): extras.open_bug(), 500.0, 56.0))
+    lbl_device = UI.wrap_label("", 16, 500.0)
+    right.add_child(lbl_device)
+    g.panel(Rect2(32, 616, 1216, 72))
+    g.label(Rect2(56, 616, 680, 72), "FOX LEAGUE T20  ·  APK BUILD %d" % Settings.BUILD_NO, 14, g.DIM)
+    g.button(Rect2(820, 624, 280, 56), "USE RECOMMENDED", _on_recommended)
+    g.button(Rect2(1116, 624, 120, 56), "SAVE", _on_settings_back, true)
 
 
 func _on_settings_back() -> void:
