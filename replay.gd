@@ -203,7 +203,7 @@ func record(delta: float) -> void:
     var fr := {"b": g.ball_node.position, "bv": g.ball_node.visible, "a": []}
     for a in g.all_actors:
         if a.visible:
-            fr["a"].append([a, a.transform, a.cur_h, a.cur_q.duplicate(), a.grip_w])
+            fr["a"].append([a, a.transform, a.cur_h, a.cur_q.duplicate(), a.grip_w, a.ov_name, a.ov_t])
     rec.append(fr)
     if rec.size() > MAXF:
         rec.pop_front()
@@ -305,7 +305,7 @@ func step(delta: float) -> void:
         var a = e[0]
         if is_instance_valid(a):
             a.transform = e[1]
-            a.pose_from(e[2], e[3], e[4])
+            a.pose_from(e[2], e[3], e[4], e[5], e[6])
     g.ball_node.position = fr["b"]
     g.ball_node.visible = fr["bv"]
     _move_cam(fr, i)
