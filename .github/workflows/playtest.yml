@@ -19,7 +19,7 @@ jobs:
       - name: Install a virtual screen
         run: |
           apt-get update -qq
-          apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 mesa-vulkan-drivers libegl1 git || true
+          apt-get install -y -qq xvfb libfontconfig1 libxcursor1 libxinerama1 libxrandr2 libxi6 libxext6 libxrender1 libxkbcommon0 libgl1-mesa-dri libglx-mesa0 mesa-vulkan-drivers libegl1 git || true
 
       - name: Import the project
         run: godot --headless --editor --quit > import.log 2>&1 || true

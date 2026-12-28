@@ -1826,14 +1826,17 @@ func _commit_shot(rel: float, power: float, _unused: float, aimed: bool, forced_
             var avail: float = A
             if avail < lead:
                 spd = clampf((cont - start) / maxf(avail, 0.05), 1.0, 2.2)
-            batter_a.play(clip, false, spd, start, 0.06)
+            var reach: Vector3 = batter_a.reach_for(clip, cont, ball.predict_to_z(BAT_Z, 2.5)["pos"])
+            batter_a.play(clip, false, spd, start, 0.12)
+            batter_a.aim = reach
+            batter_a.aim_t = cont
     else:
         # a swing and a miss: the bat swings now, the ball passes
         shot_pending = false
         var miss_clip: String = clip if (batter_a.has_clip(clip) and aimed) else "bat_miss_play_and_miss"
         if power < 0.38 and not aimed:
             miss_clip = "bat_leave_alone"
-        _clip(batter_a, [miss_clip, "bat_miss_play_and_miss"], false, 1.2, maxf(batter_a.contact_time() - 0.3, 0.0), 0.05)
+        _clip(batter_a, [miss_clip, "bat_miss_play_and_miss"], false, 1.2, maxf(batter_a.contact_time() - 0.3, 0.0), 0.12)
         if e > 0.0:
             mui.set_msg("Too early!")
         else:
@@ -1932,6 +1935,10 @@ func _bot_plan_shot() -> void:
 func _apply_shot_at_contact() -> void:
     # called when the ball reaches the bat plane and a swing is pending
     shot_pending = false
+    if batter_a.aim != Vector3.ZERO:
+        var moved: Vector3 = batter_a.skel.global_transform.basis * batter_a.aim_now
+        print("BATAIM gap_cm with=%.0f without=%.0f at=%.2f/%.2f" % [batter_a.sweet_spot().distance_to(ball.p) * 100.0,
+            (batter_a.sweet_spot() - moved).distance_to(ball.p) * 100.0, batter_a.t, batter_a.aim_t])
     _judge_height()
     var q: float = float(shot["q"])
     var c: Vector3 = ball.p

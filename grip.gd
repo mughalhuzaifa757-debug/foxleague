@@ -35,7 +35,8 @@ static func _put(s: Skeleton3D, n: String, q: Quaternion, w: float) -> void:
     s.set_bone_pose_rotation(i, v)
 
 
-static func apply(s: Skeleton3D, w: float) -> void:
+## `shift` (skeleton space) moves the whole grip, so the bat can reach for the ball.
+static func apply(s: Skeleton3D, w: float, shift: Vector3 = Vector3.ZERO) -> void:
     if w <= 0.001 or s.find_bone("Capitate_R") < 0:
         return
     var keep: Array = []
@@ -43,6 +44,8 @@ static func apply(s: Skeleton3D, w: float) -> void:
         for i in s.get_bone_count():
             keep.append(s.get_bone_pose_rotation(i))
     var qr: Quaternion = _q(s, "Capitate_R")
+    if shift.length() > 0.001:
+        _arm(s, "R", -1.0, _g(s, "Capitate_R").origin + shift, qr, 0.0)
     var grip: Vector3 = _g(s, "Capitate_R").origin + qr * GRIP_OFF
     var axis: Vector3 = (qr * Quaternion(Vector3.RIGHT, BAT_PITCH)) * Vector3(0.0, -1.0, 0.0)
     axis = axis.normalized()

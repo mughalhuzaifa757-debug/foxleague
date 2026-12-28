@@ -40,6 +40,9 @@ var ov_name: String = ""      # replays record ov_name and ov_t
 var ov_t: float = 0.0
 var ov_from: Array = []       # bone rotations to fade from when entering or leaving such a clip
 var ov_rest: Array = []       # bone rotations from before it, restored afterwards
+var aim: Vector3 = Vector3.ZERO      # how far the bat reaches from the clip to meet the ball (skeleton space)
+var aim_t: float = 0.0               # clip time of contact
+var aim_now: Vector3 = Vector3.ZERO  # the part of it applied this frame (replays record it)
 var grip_w: float = 0.0       # 0..1 weight of the two-handed bat grip (replays record it)
 
 
@@ -165,6 +168,7 @@ func play(n: String, loop: bool = false, spd: float = 1.0, start: float = 0.0, b
         fade_t = 0.0
     else:
         fade = 0.0
+    aim = Vector3.ZERO
     var next_ov: Dictionary = FoxClips.get_clip(n) if anat else {}
     ov_from = []
     if fade > 0.0 and (not ov.is_empty() or not next_ov.is_empty()):
@@ -277,11 +281,38 @@ func _apply(dt: float) -> void:
     has_pose = true
     var want: float = 1.0 if anat and has_bat and BatGrip.two_handed(clip_name) else 0.0
     grip_w = want if dt <= 0.0 and fade <= 0.0 else move_toward(grip_w, want, dt / 0.2)
-    BatGrip.apply(skel, grip_w)
+    # ease the reach in before contact and out after it
+    var near: float = clampf(1.0 - absf(t - aim_t) / 0.24, 0.0, 1.0)
+    aim_now = aim * near * near * (3.0 - 2.0 * near)
+    BatGrip.apply(skel, grip_w, aim_now)
+
+
+## Where the middle of the bat is now, in world space.
+func sweet_spot() -> Vector3:
+    var hand: Transform3D = skel.global_transform * skel.get_bone_global_pose(skel.find_bone("Capitate_R"))
+    return hand * (BatGrip.GRIP_OFF + Basis(Vector3.RIGHT, BatGrip.BAT_PITCH) * Vector3(0.0, -0.55, 0.0))
+
+
+## Bend the arms of clip `n` so the bat meets `target` (world space) at clip time `at`.
+## Small gaps only: at most 30 cm, and nothing when the ball is well out of reach.
+## Call play() for the clip afterwards, then keep the returned value in `aim`.
+func reach_for(n: String, at: float, target: Vector3) -> Vector3:
+    if not anat or not has_bat or not BatGrip.two_handed(n):
+        return Vector3.ZERO
+    var keep_q: Array = cur_q.duplicate()
+    var keep_h: Vector3 = cur_h
+    if not play(n, false, 1.0, at, 0.0):
+        return Vector3.ZERO
+    var gap: Vector3 = target - sweet_spot()
+    cur_q = keep_q
+    cur_h = keep_h
+    if gap.length() > 0.6:
+        return Vector3.ZERO
+    return skel.global_transform.basis.inverse() * gap.limit_length(0.3)
 
 
 ## Show a recorded pose (used by replays): hips position and the 21 channel rotations.
-func pose_from(hp: Vector3, q: Array, grip: float = 0.0, rec_name: String = "", rec_t: float = 0.0) -> void:
+func pose_from(hp: Vector3, q: Array, grip: float = 0.0, rec_name: String = "", rec_t: float = 0.0, reach: Vector3 = Vector3.ZERO) -> void:
     if skel == null or q.size() < 21:
         return
     _set_override(rec_name, FoxClips.get_clip(rec_name) if anat and rec_name != "" else {})
@@ -302,7 +333,7 @@ func pose_from(hp: Vector3, q: Array, grip: float = 0.0, rec_name: String = "", 
     if hi >= 0:
         skel.set_bone_pose_position(hi, hp * hips_scale)
     if anat:
-        BatGrip.apply(skel, grip)
+        BatGrip.apply(skel, grip, reach)
 
 
 func _rotations() -> Array:
