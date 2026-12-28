@@ -330,6 +330,9 @@ func reach_for(n: String, at: float, target: Vector3) -> Array:
             aim = skel.global_transform.basis.inverse() * (g0 - ac).limit_length(0.3)
             aim_t = float(ct)
             _apply(0.0)
+            print("BATPOS %s me=%s sweet=%s hand=%s tgt=%s t=%.2f ct=%.2f dur=%.2f" % [c, global_position, sweet_spot() - global_position,
+                (skel.global_transform * skel.get_bone_global_pose(skel.find_bone("Capitate_R"))).origin - global_position,
+                target - global_position, t, float(ct), duration()])
             print("BATTAB %s before=%.0f after=%.0f" % [c, g0.length() * 100.0, target.distance_to(sweet_spot()) * 100.0])
         cur_q = keep_q.duplicate()
         cur_h = keep_h
