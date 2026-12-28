@@ -19,7 +19,8 @@ var lbl_bowler: Label
 var lbl_fig: Label
 var dots: Control
 var dist_meter: Control
-var speed_panel: PanelContainer
+var lbl_need: Label
+var speed_bowler: String = ""
 var speed_lbl: Label
 var placed: Array = []
 var back: ColorRect
@@ -187,50 +188,51 @@ func build() -> void:
     edge.color = Gui.ORANGE
     edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
     _at(edge, 0, 0, 1280, 2)
+    # left to right: batting side and score, the two batters, the chase, the bowler, this over
     logo_a = _logo()
     logo_a.custom_minimum_size = Vector2(48, 48)
-    _at(logo_a, 32, 12, 48, 48)
-    lbl_score = _text(92, 8, 240, 32, 25)
-    lbl_overs = _text(92, 40, 50, 22, 15, Gui.ORANGE)
-    lbl_chase = _text(144, 40, 196, 22, 13, Gui.DIM)
+    _at(logo_a, 16, 24, 48, 48)
+    lbl_score = _text(74, 10, 196, 42, 30)
+    lbl_overs = _text(74, 54, 196, 24, 15, Gui.ORANGE)
     for i in 2:
-        var y: float = 9.0 + 29.0 * i
-        bat_name.append(_text(356, y, 220, 26, 17, Color.WHITE if i == 0 else Gui.DIM))
-        bat_runs.append(_text(576, y, 40, 26, 18))
-        bat_balls.append(_text(620, y, 48, 26, 14, Gui.DIM))
+        var y: float = 16.0 + 34.0 * i
+        bat_name.append(_text(286, y, 168, 30, 18, Color.WHITE if i == 0 else Gui.DIM))
+        bat_runs.append(_text(456, y, 42, 30, 20))
+        bat_balls.append(_text(504, y, 34, 30, 14, Gui.DIM))
         (bat_runs[i] as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-    lbl_bowler = _text(696, 9, 260, 26, 17)
-    lbl_fig = _text(696, 38, 260, 26, 16, Gui.ORANGE)
-    var over := _text(980, 6, 240, 20, 11, Gui.DIM)
+    var box := ColorRect.new()
+    box.color = Gui.ORANGE
+    box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _at(box, 550, 12, 170, 72)
+    lbl_need = _text(550, 16, 170, 20, 12)
+    lbl_chase = _text(550, 38, 170, 40, 25)
+    lbl_need.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    lbl_chase.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    lbl_bowler = _text(736, 16, 150, 30, 19)
+    lbl_fig = _text(890, 16, 100, 30, 19, Gui.ORANGE)
+    lbl_fig.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    speed_lbl = _text(736, 52, 254, 28, 17, Gui.DIM)
+    var over := _text(1004, 8, 200, 20, 11, Gui.DIM)
     over.text = "THIS OVER"
     dots = Dots.new()
     dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    _at(dots, 978, 24, 220, 38)
+    _at(dots, 1002, 34, 200, 38)
     logo_b = _logo()
     logo_b.custom_minimum_size = Vector2(44, 44)
-    _at(logo_b, 1204, 16, 44, 44)
-    # ball speed badge above the bowler's block, six distance meter above the batters' block
-    speed_panel = PanelContainer.new()
-    speed_panel.add_theme_stylebox_override("panel", _style(Color(0.051, 0.071, 0.11, 0.93), 8))
-    speed_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    speed_lbl = _lbl(18, Gui.ORANGE)
-    speed_lbl.add_theme_font_override("font", Gui.bold())
-    speed_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    speed_panel.add_child(speed_lbl)
-    speed_panel.visible = false
-    _at(speed_panel, 1064, -520, 184, 40)
+    _at(logo_b, 1220, 26, 44, 44)
+    # six distance meter above the batters' block
     dist_meter = DistMeter.new()
     dist_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
     dist_meter.visible = false
-    _at(dist_meter, 356, -62, 230, 56)
+    _at(dist_meter, 286, -62, 230, 56)
     resized.connect(_relayout)
     _relayout.call_deferred()
     visible = false
 
 
 func show_speed(t: String) -> void:
-    speed_lbl.text = "BALL  " + t
-    speed_panel.visible = t != ""
+    speed_lbl.text = "LAST BALL  " + t if t != "" else ""
+    speed_bowler = lbl_bowler.text
 
 
 func show_six(d: float, best: float) -> void:
@@ -260,18 +262,22 @@ func set_data(d: Dictionary) -> void:
             bat_name[i].text = ""
             bat_runs[i].text = ""
             bat_balls[i].text = ""
-    var ch: String = String(d.get("chase", ""))
-    if bool(d.get("user_bowls", false)):
-        logo_a.texture = d.get("opp_logo")
-        logo_b.texture = d.get("logo")
-        lbl_score.text = "%s BOWL" % String(d.get("bowl_name", "")).to_upper()
-        lbl_chase.text = "%s %d/%d  %s" % [d.get("code", ""), int(d.get("runs", 0)), int(d.get("wkts", 0)), ch.to_upper()]
+    var runs: int = int(d.get("runs", 0))
+    var balls: int = int(d.get("balls", 0))
+    lbl_score.text = "%s %d/%d" % [d.get("code", ""), runs, int(d.get("wkts", 0))]
+    var target: int = int(d.get("target", 0))
+    lbl_overs.text = "%s OVERS" % d.get("overs", "0.0")
+    if target > 0:
+        lbl_overs.text += "  ·  TARGET %d" % target
+        lbl_need.text = "NEED"
+        lbl_chase.text = "%d off %d" % [maxi(target - runs, 0), int(d.get("left", 0))]
     else:
-        lbl_score.text = "%s %d/%d" % [String(d.get("team_name", "")).to_upper(), int(d.get("runs", 0)), int(d.get("wkts", 0))]
-        lbl_chase.text = ch.to_upper()
-    lbl_overs.text = String(d.get("overs", "0.0"))
+        lbl_need.text = "RUN RATE"
+        lbl_chase.text = "%.2f" % (runs * 6.0 / balls) if balls > 0 else "-"
     lbl_bowler.text = String(d.get("bowler", ""))
-    lbl_fig.text = String(d.get("fig", ""))
+    lbl_fig.text = String(d.get("fig", "")).replace("  ", " · ")
+    if lbl_bowler.text != speed_bowler:
+        speed_lbl.text = ""
     var dd: Control = dots
     dd.set("vals", d.get("over_log", []))
     dd.queue_redraw()

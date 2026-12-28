@@ -62,7 +62,13 @@ func build(innings: Array, result: String, logos: Array) -> void:
     bats.sort_custom(func(a, b): return a[0] > b[0])
     bowls.sort_custom(func(a, b): return a[0] > b[0] if a[0] != b[0] else a[1] < b[1])
     var best: Dictionary = {}
+    var winner: String = ""
+    for iv2 in innings:
+        if result.begins_with(String(iv2["team"]) + " won"):
+            winner = String(iv2["team"])
     for k in merit:
+        if winner != "" and merit[k]["team"] != winner:
+            continue
         if best.is_empty() or merit[k]["pts"] > best["pts"]:
             best = merit[k]
     g.panel(Rect2(32, 240, 360, 350), Gui.PANEL, 14, Gui.ORANGE)

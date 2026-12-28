@@ -3504,6 +3504,9 @@ func _update_hud() -> void:
     d["wkts"] = int(inn["wkts"])
     var balls: int = int(inn["balls"])
     d["overs"] = _overs_text(balls)
+    d["balls"] = balls
+    d["target"] = int(inn["target"]) if inn_no == 2 else 0
+    d["left"] = total_overs * 6 - balls
     var ia: int = mini(int(inn["striker"]), int(inn["non"]))
     var ib: int = maxi(int(inn["striker"]), int(inn["non"]))
     var lst: Array = []

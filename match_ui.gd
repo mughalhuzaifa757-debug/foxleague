@@ -173,11 +173,7 @@ func _build_controls() -> void:
     var or_: Color = Ctl.ORANGE
     land_pad = Ctl.LandPad.new()
     land_pad.changed.connect(func(): land_moved.emit(land_pad.val))
-    _place(land_pad, true, 0.0, 32.0)
-    land_pad.anchor_left = 0.5
-    land_pad.anchor_right = 0.5
-    land_pad.offset_left = -70.0
-    land_pad.offset_right = 70.0
+    _place(land_pad, false, 160.0, 180.0)
     spin_pad = Ctl.SpringBall.new()
     spin_pad.changed.connect(_on_ctrl_changed)
     _place(spin_pad, true, 32.0, 380.0)
@@ -331,8 +327,7 @@ func show_bowl_panel(v: bool) -> void:
     chk_round.visible = v
     speed_bar.visible = v
     btn_bowl.visible = v
-    # keep messages clear of the mini pitch
-    lbl_msg.offset_top = 350.0 if v else 60.0
+    lbl_msg.offset_top = 60.0
     lbl_msg.offset_bottom = lbl_msg.offset_top + 60.0
     lbl_sub.offset_top = lbl_msg.offset_bottom
     lbl_sub.offset_bottom = lbl_sub.offset_top + 40.0

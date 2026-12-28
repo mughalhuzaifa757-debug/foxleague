@@ -6,6 +6,7 @@ var game: Node3D = null
 var layer: CanvasLayer
 var bg: ColorRect
 var err_label: Label
+var loading: bool = false
 
 
 func _ready() -> void:
@@ -78,15 +79,7 @@ func _apply_graphics() -> void:
 
 
 func _on_start_match(cfg: Dictionary) -> void:
-    Sfx.play("menu_whoosh")
-    bg.visible = false
-    screens.visible = false
-    var gs = load("res://game.gd")
-    game = gs.new()
-    add_child(game)
-    game.exit_to_menu.connect(_on_exit_match)
-    game.settings_requested.connect(_on_game_settings)
-    game.start(cfg)
+    _open_match(cfg, {})
 
 
 func _on_resume_match() -> void:
@@ -97,15 +90,34 @@ func _on_resume_match() -> void:
     f.close()
     if typeof(sv) != TYPE_DICTIONARY or not sv.has("cfg") or not sv.has("inn"):
         return
+    _open_match(sv["cfg"], sv)
+
+
+## Shows the loading screen, then starts (or resumes) the match behind it.
+func _open_match(cfg: Dictionary, sv: Dictionary) -> void:
+    if loading:
+        return
     Sfx.play("menu_whoosh")
-    bg.visible = false
-    screens.visible = false
-    var gs = load("res://game.gd")
-    game = gs.new()
-    add_child(game)
-    game.exit_to_menu.connect(_on_exit_match)
-    game.settings_requested.connect(_on_game_settings)
-    game.start(sv["cfg"], sv)
+    var make := func():
+        loading = false
+        bg.visible = false
+        screens.visible = false
+        game = load("res://game.gd").new()
+        add_child(game)
+        game.exit_to_menu.connect(_on_exit_match)
+        game.settings_requested.connect(_on_game_settings)
+        if sv.is_empty():
+            game.start(cfg)
+        else:
+            game.start(cfg, sv)
+    var args := OS.get_cmdline_user_args()
+    if "autotest" in args or "autofull" in args:
+        make.call()
+        return
+    loading = true
+    var ld = load("res://loading.gd").new()
+    add_child(ld)
+    ld.run(make)
 
 
 func _on_game_settings() -> void:

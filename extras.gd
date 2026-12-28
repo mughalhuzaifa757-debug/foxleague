@@ -93,6 +93,7 @@ func _draw_home() -> void:
         if t[0] == "ACHIEVEMENTS" and n > 0:
             g.panel(Rect2(284, y + 18, 34, 28), Color("e02d3c"), 14, Color(0, 0, 0, 0))
             g.label(Rect2(284, y + 18, 34, 28), str(n), 14, Color.WHITE, 1)
+    _draw_next(g)
     g.panel(Rect2(32, 620, 360, 68))
     g.icon(Rect2(48, 638, 32, 32), "ic_gift", Gui.ORANGE)
     g.label(Rect2(92, 620, 180, 68), "DAILY REWARD", 16)
@@ -108,6 +109,36 @@ func _draw_home() -> void:
     g.label(Rect2(1040, 692, 208, 24), "APK build %d" % Settings.BUILD_NO, 12, Gui.DIM, 2, false)
     if not Assets.ok:
         g.label(Rect2(352, 560, 700, 24), "Warning: the character packs did not load, so simple shapes will be used.", 15)
+
+
+## Card above Play / Resume: the next tournament match, with the fox hopping beside it.
+func _draw_next(g) -> void:
+    var d: Dictionary = Tour.load_data()
+    var head: String = "FOX LEAGUE TOURNAMENT"
+    var line: String = "Seven cities, one trophy"
+    var sub: String = "Round robin, then a final between the top two"
+    var btn: String = "Start"
+    if not d.is_empty():
+        var o: int = Tour.opponent(d)
+        btn = "Open"
+        if o >= 0:
+            head = "NEXT TOURNAMENT MATCH" if d["final"].is_empty() else "TOURNAMENT FINAL"
+            line = "%s  v  %s" % [Data.TEAMS[int(d["user"])]["name"], Data.TEAMS[o]["name"]]
+            sub = "%d overs a side" % int(d["overs"])
+        else:
+            var c: int = int(d["champion"])
+            line = "%s are champions" % Data.TEAMS[c]["name"] if c >= 0 else "Season finished"
+            sub = "Start a new tournament"
+    g.panel(Rect2(592, 468, 656, 116), Gui.PANEL, 14, Gui.ORANGE)
+    var fox: TextureRect = g.icon(Rect2(614, 488, 76, 76), "fox")
+    var tw: Tween = fox.create_tween().set_loops()
+    tw.tween_property(fox, "position:y", 476.0, 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+    tw.tween_property(fox, "position:y", 488.0, 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+    tw.tween_interval(1.4)
+    g.label(Rect2(712, 482, 400, 20), head, 13, Gui.ORANGE)
+    g.label(Rect2(712, 508, 400, 34), line, 24)
+    g.label(Rect2(712, 548, 400, 22), sub, 13, Gui.DIM)
+    g.button(Rect2(1120, 498, 108, 56), btn, open_tournament, true, 15)
 
 
 # ------------------------------------------------------------------ coming soon
