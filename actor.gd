@@ -42,6 +42,8 @@ var ov_from: Array = []       # bone rotations to fade from when entering or lea
 var ov_rest: Array = []       # bone rotations from before it, restored afterwards
 var aim: Vector3 = Vector3.ZERO      # how far the bat reaches from the clip to meet the ball (skeleton space)
 var aim_t: float = 0.0               # clip time of contact
+var step: Vector3 = Vector3.ZERO     # sideways step of the body toward the line of the ball (world space)
+var pivot_base: Vector3 = Vector3.ZERO
 var aim_now: Vector3 = Vector3.ZERO  # the part of it applied this frame (replays record it)
 var grip_w: float = 0.0       # 0..1 weight of the two-handed bat grip (replays record it)
 
@@ -49,6 +51,7 @@ var grip_w: float = 0.0       # 0..1 weight of the two-handed bat grip (replays 
 func setup(scene: Node, h: float) -> void:
     pivot = scene as Node3D
     add_child(scene)
+    pivot_base = pivot.position
     body_height = h
     skel = Assets.find_type(scene, "Skeleton3D") as Skeleton3D
     if skel == null:
@@ -169,6 +172,7 @@ func play(n: String, loop: bool = false, spd: float = 1.0, start: float = 0.0, b
     else:
         fade = 0.0
     aim = Vector3.ZERO
+    step = Vector3.ZERO
     var next_ov: Dictionary = FoxClips.get_clip(n) if anat else {}
     ov_from = []
     if fade > 0.0 and (not ov.is_empty() or not next_ov.is_empty()):
@@ -284,6 +288,9 @@ func _apply(dt: float) -> void:
     # ease the reach in before contact and out after it
     var near: float = clampf(1.0 - absf(t - aim_t) / 0.24, 0.0, 1.0)
     aim_now = aim * near * near * (3.0 - 2.0 * near)
+    # the body steps across a little earlier and recovers more slowly; only the look moves, not the batter's spot
+    var far: float = clampf(1.0 - absf(t - aim_t) / 0.4, 0.0, 1.0)
+    pivot.position = pivot_base + global_transform.basis.inverse() * (step * far * far * (3.0 - 2.0 * far))
     BatGrip.apply(skel, grip_w, aim_now)
 
 
@@ -293,24 +300,24 @@ func sweet_spot() -> Vector3:
     return hand * (BatGrip.GRIP_OFF + Basis(Vector3.RIGHT, BatGrip.BAT_PITCH) * Vector3(0.0, -0.55, 0.0))
 
 
-## Bend the arms of clip `n` so the bat meets `target` (world space) at clip time `at`.
-## Small gaps only: at most 30 cm, and nothing when the ball is well out of reach.
-## Call play() for the clip afterwards, then keep the returned value in `aim`.
-func reach_for(n: String, at: float, target: Vector3) -> Vector3:
-    print("BATAIM call %s anat=%s bat=%s two=%s" % [n, anat, has_bat, BatGrip.two_handed(n)])
+## Make clip `n` meet `target` (world space) at clip time `at`: a sideways step of up to 45 cm,
+## then the arms close up to 30 cm more. Call play() for the clip afterwards
+## and store the returned [step, aim]. Only the look changes; hits are judged as before.
+func reach_for(n: String, at: float, target: Vector3) -> Array:
+    var none: Array = [Vector3.ZERO, Vector3.ZERO]
     if not anat or not has_bat or not BatGrip.two_handed(n):
-        return Vector3.ZERO
+        return none
     var keep_q: Array = cur_q.duplicate()
     var keep_h: Vector3 = cur_h
     if not play(n, false, 1.0, at, 0.0):
-        return Vector3.ZERO
+        return none
     var gap: Vector3 = target - sweet_spot()
-    print("BATAIM probe %s gap=%s len_cm=%.0f ball=%s" % [n, gap, gap.length() * 100.0, target])
     cur_q = keep_q
     cur_h = keep_h
-    if gap.length() > 0.6:
-        return Vector3.ZERO
-    return skel.global_transform.basis.inverse() * gap.limit_length(0.3)
+    if gap.length() > 1.0:
+        return none
+    var across: Vector3 = Vector3(gap.x, 0.0, gap.z).limit_length(0.45)
+    return [across, skel.global_transform.basis.inverse() * (gap - across).limit_length(0.3)]
 
 
 ## Show a recorded pose (used by replays): hips position and the 21 channel rotations.

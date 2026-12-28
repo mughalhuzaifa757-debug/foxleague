@@ -1826,9 +1826,10 @@ func _commit_shot(rel: float, power: float, _unused: float, aimed: bool, forced_
             var avail: float = A
             if avail < lead:
                 spd = clampf((cont - start) / maxf(avail, 0.05), 1.0, 2.2)
-            var reach: Vector3 = batter_a.reach_for(clip, cont, ball.predict_to_z(BAT_Z, 2.5)["pos"])
+            var reach: Array = batter_a.reach_for(clip, cont, ball.predict_to_z(BAT_Z, 2.5)["pos"])
             batter_a.play(clip, false, spd, start, 0.12)
-            batter_a.aim = reach
+            batter_a.step = reach[0]
+            batter_a.aim = reach[1]
             batter_a.aim_t = cont
     else:
         # a swing and a miss: the bat swings now, the ball passes
@@ -1935,8 +1936,8 @@ func _bot_plan_shot() -> void:
 func _apply_shot_at_contact() -> void:
     # called when the ball reaches the bat plane and a swing is pending
     shot_pending = false
-    if batter_a.aim != Vector3.ZERO:
-        var moved: Vector3 = batter_a.skel.global_transform.basis * batter_a.aim_now
+    if batter_a.aim != Vector3.ZERO or batter_a.step != Vector3.ZERO:
+        var moved: Vector3 = batter_a.skel.global_transform.basis * batter_a.aim_now + batter_a.global_transform.basis * (batter_a.pivot.position - batter_a.pivot_base)
         print("BATAIM gap_cm with=%.0f without=%.0f at=%.2f/%.2f" % [batter_a.sweet_spot().distance_to(ball.p) * 100.0,
             (batter_a.sweet_spot() - moved).distance_to(ball.p) * 100.0, batter_a.t, batter_a.aim_t])
     _judge_height()
