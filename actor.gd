@@ -316,6 +316,25 @@ func reach_for(n: String, at: float, target: Vector3) -> Array:
     cur_h = keep_h
     if gap.length() > 1.0:
         return none
+    if not has_meta("dbg"):
+        set_meta("dbg", true)
+        for cn in Assets.clips.keys():
+            var c: String = String(cn)
+            var ct = Assets.clips[cn].get("contact")
+            if ct == null or not BatGrip.two_handed(c):
+                continue
+            play(c, false, 1.0, float(ct), 0.0)
+            var g0: Vector3 = target - sweet_spot()
+            var ac: Vector3 = Vector3(g0.x, 0.0, g0.z).limit_length(0.45)
+            step = ac
+            aim = skel.global_transform.basis.inverse() * (g0 - ac).limit_length(0.3)
+            aim_t = float(ct)
+            _apply(0.0)
+            print("BATTAB %s before=%.0f after=%.0f" % [c, g0.length() * 100.0, target.distance_to(sweet_spot()) * 100.0])
+        cur_q = keep_q.duplicate()
+        cur_h = keep_h
+        step = Vector3.ZERO
+        aim = Vector3.ZERO
     var across: Vector3 = Vector3(gap.x, 0.0, gap.z).limit_length(0.45)
     return [across, skel.global_transform.basis.inverse() * (gap - across).limit_length(0.3)]
 
