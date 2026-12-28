@@ -297,6 +297,7 @@ func sweet_spot() -> Vector3:
 ## Small gaps only: at most 30 cm, and nothing when the ball is well out of reach.
 ## Call play() for the clip afterwards, then keep the returned value in `aim`.
 func reach_for(n: String, at: float, target: Vector3) -> Vector3:
+    print("BATAIM call %s anat=%s bat=%s two=%s" % [n, anat, has_bat, BatGrip.two_handed(n)])
     if not anat or not has_bat or not BatGrip.two_handed(n):
         return Vector3.ZERO
     var keep_q: Array = cur_q.duplicate()
@@ -304,6 +305,7 @@ func reach_for(n: String, at: float, target: Vector3) -> Vector3:
     if not play(n, false, 1.0, at, 0.0):
         return Vector3.ZERO
     var gap: Vector3 = target - sweet_spot()
+    print("BATAIM probe %s gap=%s len_cm=%.0f ball=%s" % [n, gap, gap.length() * 100.0, target])
     cur_q = keep_q
     cur_h = keep_h
     if gap.length() > 0.6:
