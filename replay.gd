@@ -40,16 +40,20 @@ const CAMS: Array = [
     ["Crowd cam", Vector3(0.0, 2.0, 0.0), "fixed", Vector3(0, 8.0, 70), 55.0, false],
 ]
 
+# The director's running order for each event: [camera, from mark, offset, to mark, offset, speed].
+# Marks are frames: "rel" = ball released, "hit" = ball met bat, pad or stumps, "end" = last frame.
+# Offsets are frames (30 a second). Camera -1 = the deep camera nearest to where the ball finished.
 const SEQ := {
-    "four": [16, 13, 5],
-    "six": [14, 8, 17],
-    "bowled": [3, 12, 5],
-    "caught": [13, 5, 15],
-    "stumped": [3, 24, 5],
-    "runout": [24, 5, 8],
-    "lbw": [11, 9, 28],
-    "milestone": [27, 22],
+    "four": [[7, "rel", -30, "end", 0, 0.8], [5, "hit", -18, "hit", 14, 0.4], [-1, "hit", 0, "end", 0, 0.75]],
+    "six": [[7, "rel", -30, "hit", 24, 0.85], [5, "hit", -18, "hit", 14, 0.4], [-1, "hit", 0, "end", 0, 0.75]],
+    "bowled": [[7, "rel", -36, "hit", 14, 0.85], [23, "hit", -16, "hit", 30, 0.4], [5, "hit", -14, "hit", 26, 0.4]],
+    "caught": [[7, "rel", -30, "end", 0, 0.8], [5, "hit", -16, "hit", 12, 0.4], [-1, "hit", 0, "end", 0, 0.85]],
+    "stumped": [[7, "rel", -30, "hit", 20, 0.85], [24, "hit", -18, "end", 0, 0.35], [21, "hit", -14, "end", 0, 0.4]],
+    "runout": [[7, "rel", -20, "end", 0, 0.9], [24, "end", -60, "end", 0, 0.4], [5, "end", -45, "end", 0, 0.25]],
+    "lbw": [[11, "rel", -10, "hit", 6, 0.4], [9, "rel", -10, "hit", 6, 0.45], [28, "hit", -12, "hit", 10, 0.2]],
+    "milestone": [[21, "rel", -20, "end", 0, 0.75]],
 }
+const DEEP := [16, 17, 18, 19]
 
 var g: Node = null
 var enabled: bool = true
@@ -83,6 +87,11 @@ var shot_wait: float = -1.0
 var test_mode: bool = false
 var hold_t: float = 0.0
 var final_banner: Array = []
+var marks: Dictionary = {}
+var shot_from: float = 0.0
+var shot_to: float = 0.0
+var look_s: Vector3 = Vector3.ZERO
+var snap: bool = true
 
 # the eleven broadcast states: colour, tag
 const Gui := preload("res://gui.gd")
@@ -272,8 +281,10 @@ func _begin(p: Dictionary) -> void:
         return
     event_kind = String(p["key"])
     seq = SEQ[event_kind].duplicate()
-    if rec.size() > 0 and event_kind in ["four", "six"]:
-        seq = seq.slice(0, 2)
+    _find_marks()
+    if g.tv != null:
+        g.tv.cancel()
+        g.tv.wipe()
     seq_i = 0
     unskippable = event_kind == "lbw"
     active = true
@@ -283,16 +294,59 @@ func _begin(p: Dictionary) -> void:
     Sfx.play("replay_wipe_swoosh")
     _start_cam()
     g.mui.visible = false
+    if g.radar != null:
+        g.radar.visible = false
+
+
+## Finds when the ball was released and when it was hit (or hit the stumps) in the recording.
+func _find_marks() -> void:
+    var last: int = rec.size() - 1
+    var rel: int = -1
+    var hit: int = -1
+    for k in rec.size():
+        if rec[k]["bv"]:
+            rel = k
+            break
+    if rel < 0:
+        rel = maxi(last - 100, 0)
+    for k in range(rel + 2, rec.size()):
+        var now: Vector3 = rec[k]["b"]
+        var was: Vector3 = rec[k - 1]["b"]
+        # it was travelling down the pitch, then came back or stopped dead near the batter
+        if was.z > 6.0 and (now.z < was.z - 0.03 or not rec[k]["bv"]):
+            hit = k - 1
+            break
+    if hit < 0:
+        hit = mini(rel + 20, last)
+    marks = {"rel": rel, "hit": hit, "end": last}
+
+
+func _cam_of(shot: Array) -> int:
+    var id: int = int(shot[0])
+    if id >= 0:
+        return id
+    var bp: Vector3 = rec[rec.size() - 1]["b"]
+    var best: int = DEEP[0]
+    for d in DEEP:
+        if (CAMS[d][1] as Vector3).distance_to(bp) < (CAMS[best][1] as Vector3).distance_to(bp):
+            best = d
+    return best
 
 
 func _start_cam() -> void:
-    var c: Array = CAMS[int(seq[seq_i])]
-    play_t = maxf(0.0, float(rec.size()) - 130.0) if event_kind in ["four", "six"] else maxf(0.0, float(rec.size()) - 110.0)
-    lbl_cam.text = "REPLAY   " + String(c[0]).to_upper() if event_kind != "lbw" else "DRS   " + String(c[0]).to_upper()
+    var shot: Array = seq[seq_i]
+    var c: Array = CAMS[_cam_of(shot)]
+    var last: float = float(rec.size() - 1)
+    shot_from = clampf(float(marks[shot[1]]) + float(shot[2]), 0.0, last)
+    shot_to = clampf(float(marks[shot[3]]) + float(shot[4]), minf(shot_from + 12.0, last), last)
+    speed = float(shot[5])
+    play_t = shot_from
+    snap = true
+    lbl_cam.text = "REPLAY" if event_kind != "lbw" else "DRS  ·  " + String(c[0]).to_upper()
     rcam.fov = float(c[4])
     rcam.current = true
     hold_t = 0.0
-    shot_wait = 0.7 if test_mode and shot_n < 6 else -1.0
+    shot_wait = 0.4 if test_mode and shot_n < 9 else -1.0
     if String(c[0]).begins_with("Stump cam"):
         Sfx.play("stump_cam_whoosh")
 
@@ -305,6 +359,8 @@ func skip() -> void:
 
 func _end() -> void:
     active = false
+    if g.tv != null:
+        g.tv.wipe()
     for a in vis_keep:
         if is_instance_valid(a):
             a.visible = vis_keep[a]
@@ -318,57 +374,75 @@ func _end() -> void:
         banner("out", "OUT", "Umpire's decision stands", 2.8)
         Sfx.play("drs_decision_out")
         Sfx.play("umpire_finger_raise_beep")
+    g.after_replay(String(event_kind))
 
 
 func step(delta: float) -> void:
     if not active:
         return
     play_t += delta * FPS * speed
-    var i: int = int(play_t)
-    var last: bool = i >= rec.size()
-    if last:
+    if play_t >= shot_to:
+        play_t = shot_to
         hold_t += delta
-        i = rec.size() - 1
-        if hold_t > 0.7:
+        if hold_t > 0.35:
             seq_i += 1
             if seq_i >= seq.size():
                 _end()
                 return
             _start_cam()
             return
+    var i: int = int(play_t)
     var fr: Dictionary = rec[i]
+    var nx: Dictionary = rec[mini(i + 1, rec.size() - 1)]
+    var w: float = clampf(play_t - float(i), 0.0, 1.0)
     if vis_keep.is_empty():
         for a in g.all_actors:
             vis_keep[a] = a.visible
     for a in g.all_actors:
         a.visible = false
+    var later := {}
+    for e in nx["a"]:
+        later[e[0]] = e
     for e in fr["a"]:
         var a = e[0]
-        if is_instance_valid(a):
-            a.visible = true
-            a.transform = e[1]
-            a.pose_from(e[2], e[3], e[4], e[5], e[6], e[7])
-            if a.pivot != null:
-                a.pivot.position = e[8]
-    g.ball_node.position = fr["b"]
+        if not is_instance_valid(a):
+            continue
+        a.visible = true
+        var f: Array = later.get(a, e)
+        var x0: Transform3D = e[1]
+        var x1: Transform3D = f[1]
+        if x0.basis.determinant() > 0.0 and x1.basis.determinant() > 0.0:
+            a.transform = x0.interpolate_with(x1, w)
+        else:
+            # mirrored (left-handed) players: blend the position only
+            a.transform = Transform3D(x0.basis, x0.origin.lerp(x1.origin, w))
+        var q: Array = []
+        for k in e[3].size():
+            var q0: Quaternion = e[3][k]
+            var q1: Quaternion = f[3][k]
+            q.append(q0.slerp(q1, w))
+        var same: bool = String(e[5]) == String(f[5]) and float(f[6]) >= float(e[6])
+        a.pose_from((e[2] as Vector3).lerp(f[2], w), q, lerpf(e[4], f[4], w), e[5], lerpf(e[6], f[6], w) if same else float(e[6]), (e[7] as Vector3).lerp(f[7], w))
+        if a.pivot != null:
+            a.pivot.position = (e[8] as Vector3).lerp(f[8], w)
+    var bp: Vector3 = (fr["b"] as Vector3).lerp(nx["b"], w)
+    g.ball_node.position = bp
     g.ball_node.visible = fr["bv"]
-    _move_cam(fr, i)
+    _move_cam(bp, i, delta)
     if shot_wait >= 0.0:
         shot_wait -= delta
         if shot_wait < 0.0:
             _save_shot()
 
 
-func _move_cam(fr: Dictionary, i: int) -> void:
-    var c: Array = CAMS[int(seq[seq_i])]
+func _move_cam(bp: Vector3, i: int, delta: float) -> void:
+    var c: Array = CAMS[_cam_of(seq[seq_i])]
     var mode: String = String(c[2])
-    var bp: Vector3 = fr["b"]
     var look: Vector3 = c[3]
     var pos: Vector3 = c[1]
     if mode == "ball":
         look = bp
     elif mode == "follow" or mode == "follow_high":
-        var back: Vector3 = Vector3(0.0, 0.0, 0.0)
         var prev: Vector3 = (rec[maxi(i - 6, 0)] as Dictionary)["b"]
         var dir: Vector3 = (bp - prev)
         dir.y = 0.0
@@ -378,9 +452,14 @@ func _move_cam(fr: Dictionary, i: int) -> void:
     elif mode == "top":
         pos = bp + Vector3(0.0, 16.0, 0.01)
         look = bp
-    rcam.position = rcam.position.lerp(pos, 0.25) if (mode == "follow" or mode == "follow_high") else pos
-    if rcam.position.distance_to(look) > 0.3:
-        rcam.look_at(look, Vector3.UP if mode != "top" else Vector3(0, 0, -1))
+    # the camera eases after its subject instead of jerking to it
+    look_s = look if snap else look_s.lerp(look, 1.0 - exp(-9.0 * delta))
+    rcam.position = rcam.position.lerp(pos, 0.2) if (not snap and (mode == "follow" or mode == "follow_high")) else pos
+    snap = false
+    var zoom: float = clampf((play_t - shot_from) / maxf(shot_to - shot_from, 1.0), 0.0, 1.0)
+    rcam.fov = float(c[4]) * (1.0 - 0.08 * zoom)
+    if rcam.position.distance_to(look_s) > 0.3:
+        rcam.look_at(look_s, Vector3.UP if mode != "top" else Vector3(0, 0, -1))
     path_im.clear_surfaces()
     if bool(c[5]):
         path_im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)

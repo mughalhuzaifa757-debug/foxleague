@@ -75,6 +75,7 @@ var off_sign: float = 1.0
 var batter_a: Node3D = null
 var nonstriker_a: Node3D = null
 var bowler_a: Node3D = null
+var tv: Node = null
 var keeper_a: Node3D = null
 var fielders: Array = []
 var fielder_players: Dictionary = {}
@@ -270,6 +271,9 @@ func start(config: Dictionary, saved: Dictionary = {}) -> void:
     rp = ReplayS.new()
     add_child(rp)
     rp.setup(self)
+    tv = preload("res://director.gd").new()
+    add_child(tv)
+    tv.setup(self)
     _build_marker()
     await get_tree().process_frame
     await _build_actors()
@@ -2091,7 +2095,7 @@ func _process(delta: float) -> void:
     _update_radar(delta)
     _update_pitch_mini()
     if stad != null:
-        stad.process_frame(delta, cam.position)
+        stad.process_frame(delta, tv.cam.position if tv != null and tv.active else cam.position)
     _monitor_fps(delta)
 
 
@@ -2115,7 +2119,21 @@ func _update_camera(delta: float) -> void:
     elif st == St.RESULT and ball != null and ball_node.visible:
         var bp2: Vector3 = ball.p
         want_look = Vector3(bp2.x, 0.6, bp2.z).lerp(pose[1], 0.4)
-    cam.position = cam.position.lerp(want_pos, 1.0 - exp(-3.0 * delta))
+    # bowling-end views: start behind the bowler at his mark and follow him in, as the TV camera does
+    var pz: float = want_pos.z
+    var follow: float = 3.0
+    if pz < -10.0 and bowler_a != null and not cur_bowler.is_empty():
+        if st == St.WAIT or st == St.RUNUP:
+            var back: float = minf(pz, bowler_a.position.z - 14.0)
+            var k: float = maxf((9.35 - pz) / (9.35 - back), 0.86)
+            want_pos = Vector3(want_pos.x, want_pos.y + (pz - back) * 0.07, back)
+            want_fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(want_fov) * 0.5) * k))
+            follow = 5.0 if st == St.RUNUP else 3.0
+        elif st == St.FLIGHT:
+            # hold still while the ball is coming, so timing is easy to read
+            want_pos = cam.position
+            want_fov = cam_fov
+    cam.position = cam.position.lerp(want_pos, 1.0 - exp(-follow * delta))
     cam_look = cam_look.lerp(want_look, 1.0 - exp(-6.0 * delta))
     cam_fov = lerpf(cam_fov, want_fov, 1.0 - exp(-3.0 * delta))
     cam.fov = cam_fov
@@ -3000,6 +3018,8 @@ func _finish_ball(r: Dictionary) -> void:
         celebrate_hat = false
         if String(r.get("kind", "")) == "caught" and catcher_cele != null:
             catcher_cele_t = 0.9
+    if is_w and tv != null:
+        _tv_play([tv.close(bowler_a, 5.5, 1.6, 1.2, 30.0, 2.1 if String(r.get("kind", "")) == "lbw" else 1.2)])
     var rr: int = runs if not is_w else 0
     # run animation (batters swap) for 1 and 3 etc. and when not a boundary
     run_anim = {}
@@ -3022,6 +3042,44 @@ func _finish_ball(r: Dictionary) -> void:
 
 func shot_used() -> bool:
     return false
+
+
+## Called when a replay has finished: show the crowd and the batter after a boundary, as TV does.
+func after_replay(kind: String) -> void:
+    if st != St.RESULT:
+        return
+    if kind != "four" and kind != "six":
+        # a wicket: go straight from the replay to the walk off
+        if bool(result_data.get("wicket", false)):
+            result_timer = minf(result_timer, 0.2)
+        return
+    if tv == null:
+        return
+    mui.set_msg("")
+    mui.hide_six()
+    var out_dir := Vector3(ball.p.x, 0.0, ball.p.z).normalized() if ball != null else Vector3(1, 0, 0)
+    var ss: Dictionary = inn["stats"][int(inn["striker"])]
+    var order: Array = teams[bat_side]["order"]
+    _tv_play([
+        tv.wide(out_dir * 40.0 + Vector3(0, 3.0, 0), out_dir * 72.0 + Vector3(0, 6.0, 0), 42.0, 1.3),
+        tv.close(batter_a, 5.0, 1.7, 0.9, 26.0, 1.6, {"title": order[int(inn["striker"])]["name"], "sub": "%d (%d)   4s %d   6s %d" % [int(ss["runs"]), int(ss["balls"]), int(ss["fours"]), int(ss["sixes"])]}),
+    ])
+    result_timer = maxf(result_timer, 2.9)
+
+
+func _tv_play(shots: Array) -> void:
+    mui.show_bowl_panel(false)
+    mui.show_bat_controls(false, false)
+    mui.set_hint("")
+    tv.play(shots)
+
+
+## The viewer tapped through a cutaway: don't make them wait out the walk either.
+func _tv_skipped() -> void:
+    if not walk_anim.is_empty():
+        walk_anim["t"] = float(walk_anim["dur"])
+    elif st == St.RESULT:
+        result_timer = minf(result_timer, 0.4)
 
 
 func _result_step(delta: float) -> void:
@@ -3092,7 +3150,10 @@ func _result_step(delta: float) -> void:
             zn = za if n % 2 == 1 else zb
         batter_a.position.z = zs
         nonstriker_a.position.z = zn
-        var fd: float = -1.0 if (goes_back and rt < float(n) * 0.9) else 1.0
+        var fd: float = -1.0 if goes_back else 1.0
+        if rt < float(n) * 0.9:
+            batter_a.face_dir(Vector3(0.0, 0.0, fd))
+            nonstriker_a.face_dir(Vector3(0.0, 0.0, -fd))
     if not walk_anim.is_empty():
         _walk_step(delta)
         return
@@ -3101,8 +3162,11 @@ func _result_step(delta: float) -> void:
         celebrate_clip = ""
         batter_a.position.z = clampf(batter_a.position.z, -9.0, 9.35)
         if _clip(batter_a, [cc, "general_bat_raise_fifty_hundred", "general_celebrate_arms_up"], false, 1.0, 0.0, 0.15):
-            result_timer = maxf(result_timer, 2.6)
+            result_timer = maxf(result_timer, 2.8)
             mui.set_msg("CENTURY!" if cc == "general_helmet_off_salute" else "FIFTY!")
+            if tv != null:
+                var ms: Dictionary = inn["stats"][int(inn["striker"])]
+                _tv_play([tv.close(batter_a, 4.6, 1.7, 1.0, 28.0, 2.8, {"title": teams[bat_side]["order"][int(inn["striker"])]["name"], "sub": "%d off %d balls" % [int(ms["runs"]), int(ms["balls"])]})])
     result_timer -= delta
     if result_timer <= 0.0:
         _after_ball()
@@ -3176,21 +3240,34 @@ func _handle_wicket() -> void:
     inn["striker"] = nxt
     inn["stats"][nxt]["in"] = true
     var new_a = _actor_of(bat_side, order[nxt])
-    # animate: dismissed batter walks off, the next one walks in from the pavilion
+    # the dismissed batter walks off while the next one walks in, both facing where they are going
+    var from: Vector3 = Vector3(out_a.position.x, 0.0, out_a.position.z)
+    var off_dir: Vector3 = Vector3(-1.0, 0.0, -0.3).normalized()
     out_a.rate = 0.0
-    _clip(out_a, ["general_walk_off_dejected", "general_walk"], true)
-    out_a.face_dir(Vector3(-1.0, 0.0, -0.3))
+    _clip(out_a, ["general_walk_off_dejected", "general_walk"], true, 1.5, 0.0, 0.3)
+    out_a.face_dir(off_dir)
     new_a.remove_gear()
     _bat_gear(new_a)
     new_a.rate = 0.0
-    var start := Vector3(-14.0, 0.0, 6.0)
-    _place(new_a, start, Vector3(1.0, 0.0, -0.1))
-    _clip(new_a, ["general_jog", "general_walk"], true)
-    walk_anim = {"t": 0.0, "dur": 3.8, "out": out_a, "new": new_a, "out_from": Vector3(0.0, 0.0, 9.35), "out_to": Vector3(-8.0, 0.0, 7.0),
-        "new_from": start, "new_to": Vector3(-0.5 * (-1.0 if order[nxt]["left"] else 1.0), 0.0, 9.35)}
+    var to := Vector3(-0.5 * (-1.0 if order[nxt]["left"] else 1.0), 0.0, 9.35)
+    var start := Vector3(-9.0, 0.0, 6.0)
+    _place(new_a, start, to - start)
+    _clip(new_a, ["general_walk"], true, 1.6)
+    walk_anim = {"t": 0.0, "dur": 7.0, "out": out_a, "new": new_a, "out_from": from, "out_to": from + off_dir * 6.3,
+        "new_from": start, "new_to": to}
     _put_nonstriker(rel_x)
-    mui.set_msg("Next batter: %s" % order[nxt]["name"])
+    mui.set_msg("")
     _update_hud()
+    if tv != null:
+        var st_o: Dictionary = inn["stats"][out_i]
+        var balls: int = int(st_o["balls"])
+        var fig: String = "%d (%d)   4s %d   6s %d   SR %.1f" % [int(st_o["runs"]), balls, int(st_o["fours"]), int(st_o["sixes"]), int(st_o["runs"]) * 100.0 / balls if balls > 0 else 0.0]
+        var mid := Vector3(0.0, 0.0, 2.0)
+        _tv_play([
+            tv.close(out_a, 6.0, 1.6, 1.4, 28.0, 2.9, {"title": order[out_i]["name"], "sub": String(result_data.get("out_text", "")), "line": fig}),
+            tv.wide(Vector3(19.0, 7.0, -16.0), mid, 40.0, 1.6, {"title": "%s %d/%d" % [inn["code"], int(inn["runs"]), int(inn["wkts"])], "sub": "%s overs" % _overs_text(int(inn["balls"]))}),
+            tv.close(new_a, 6.0, 1.6, -1.4, 28.0, 2.5, {"title": order[nxt]["name"], "sub": "New batter - %s handed" % ("left" if order[nxt]["left"] else "right")}),
+        ])
 
 
 func _walk_step(delta: float) -> void:
@@ -3258,6 +3335,7 @@ func _over_complete() -> void:
     var bs: Dictionary = inn["bstats"][cur_bowler["name"]]
     if runs == 0:
         bs["m"] = int(bs["m"]) + 1
+    var over_balls: String = "  ".join(PackedStringArray(inn["over_log"]))
     inn["legal_in_over"] = 0
     inn["over_runs"] = 0
     inn["over_log"] = []
@@ -3265,8 +3343,13 @@ func _over_complete() -> void:
     _clip(ump_a, ["umpire_signal_over"], false)
     _clip(ump_b, ["umpire_count_balls"], false)
     _swap_strike()
-    mui.set_msg("End of over %d" % (int(inn["balls"]) / 6), "%s %d/%d" % [inn["code"], int(inn["runs"]), int(inn["wkts"])])
-    await get_tree().create_timer(1.6, false).timeout
+    if tv != null:
+        _tv_play([tv.wide(Vector3(-30.0, 20.0, -38.0), Vector3(0.0, 0.0, 2.0), 46.0, 2.8, {"title": "END OF OVER %d   %s %d/%d" % [int(inn["balls"]) / 6, inn["code"], int(inn["runs"]), int(inn["wkts"])],
+            "sub": "%d run%s:  %s" % [runs, "" if runs == 1 else "s", over_balls], "line": "%s  %d-%d  (%s ov)" % [cur_bowler["name"], int(bs["w"]), int(bs["r"]), _overs_text(int(bs["b"]))]})])
+        await get_tree().create_timer(2.8, false).timeout
+    else:
+        mui.set_msg("End of over %d" % (int(inn["balls"]) / 6), "%s %d/%d" % [inn["code"], int(inn["runs"]), int(inn["wkts"])])
+        await get_tree().create_timer(1.6, false).timeout
     mui.set_msg("")
     _choose_bowler()
 
