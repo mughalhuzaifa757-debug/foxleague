@@ -180,6 +180,34 @@ func run_full() -> void:
     get_tree().quit()
 
 
+func _measure() -> void:
+    var b: Node3D = game.batter_a
+    var off: float = game.off_sign
+    var keep: String = b.clip_name
+    for n in ["bat_defensive_front_foot","bat_defensive_back_foot","bat_drive_cover","bat_drive_off","bat_drive_straight","bat_drive_on","bat_drive_square","bat_drive_lofted_straight","bat_drive_lofted_cover","bat_cut_square","bat_cut_late","bat_cut_upper","bat_pull_short","bat_pull_hook","bat_flick_leg","bat_glance_fine_leg","bat_sweep","bat_sweep_slog","bat_sweep_reverse","bat_paddle","bat_ramp_scoop"]:
+        if not b.has_clip(n):
+            continue
+        b.play(n, false, 1.0, 0.0, 0.0)
+        var c: float = b.contact_time()
+        var h: float = 0.5
+        if n.contains("cut"):
+            h = 0.9
+        elif n.contains("pull"):
+            h = 1.1
+        elif n.contains("sweep"):
+            h = 0.35
+        var tg := Vector3(b.position.x + 0.5 * off, h, game.BAT_Z)
+        var r: Array = b.reach_for(n, c, tg)
+        b.play(n, false, 1.0, c, 0.0)
+        var raw: float = (tg - b.sweet_spot()).length()
+        b.step = r[0]
+        b.aim = r[1]
+        b.aim_t = c
+        b._apply(0.0)
+        print("REACH %s contact=%.2f raw=%.2f left=%.2f" % [n, c, raw, (tg - b.sweet_spot()).length()])
+    b.play(keep, true)
+
+
 func run() -> void:
     if "autofull" in OS.get_cmdline_user_args():
         await run_full()
@@ -269,6 +297,7 @@ func run() -> void:
         elif st == game.St.FLIGHT and game.bat_side == "user":
             if shots_in_match < 40:
                 if shots_in_match == 0 or shots_in_match == 3:
+                    _measure()
                     await shot("bat_flight")
                 await wait(0.15)
                 game.mui.dir_pad.val = Vector2(0.2, 0.8)
