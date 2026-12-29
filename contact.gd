@@ -102,9 +102,10 @@ static func judge(i: Dictionary) -> Dictionary:
                 out["label"] = "Solid defence" if clean else "Blocked"
                 return out
             var spd: float = lerpf(9.0, 36.0, power) * (1.08 if clean else 0.94) * timing
-            var natural: float = 0.05
-            if pz < 3.4 or h > 1.0:
-                natural = 0.08 + 0.18 * clampf((h - 0.6) / 0.9, 0.0, 1.0) * clampf(power, 0.4, 1.0)
+            # a good batter keeps a ground shot down; only a high ball gets away in the air
+            var natural: float = randf_range(-0.05, 0.04)
+            if h > 1.0 and fam != "cut":
+                natural = randf_range(0.0, 0.2) * clampf((h - 0.8) / 0.7, 0.0, 1.0)
             var up: float = spd * natural
             if lofted:
                 # the middle clears the rope; a slight mishit may or may not

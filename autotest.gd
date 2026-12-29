@@ -81,7 +81,7 @@ func run_full() -> void:
             game._resume_match(sv)
             await get_tree().create_timer(2.5, false).timeout
             await shot("resumed")
-        if game.st == game.St.PLAY and game.bat_side == "user" and game.run_ph.is_empty() and randf() < 0.25:
+        if game.st == game.St.PLAY and game.bat_side == "user" and game.run_ph.is_empty() and randf() < 0.01:
             game._on_run_pressed()
             print("[FULL] EARLY RUN pressed in play")
         if not game.run_ph.is_empty() and not got_mini:
@@ -89,7 +89,7 @@ func run_full() -> void:
             await shot("run_mini")
         if not game.run_ph.is_empty():
             var rm: String = String(game.run_ph["mode"])
-            if rm == "idle" and int(game.run_ph["legs"]) < 2 and randf() < 0.7:
+            if rm == "idle" and int(game.run_ph["legs"]) < 1 and randf() < 0.3:
                 game._on_run_pressed()
                 print("[FULL] RUN pressed legs=", game.run_ph["legs"])
             elif rm == "run" and randf() < 0.08:

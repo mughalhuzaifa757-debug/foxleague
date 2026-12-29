@@ -2376,7 +2376,7 @@ func _play_step(delta: float) -> void:
             var d: float = Vector2(f.position.x - ball.p.x, f.position.z - ball.p.z).length()
             if d < 1.15 and ball.v.y < 8.0:
                 var fp: Dictionary = fielder_players.get(f, {"field": 65.0, "name": "keeper"})
-                var chance: float = clampf(0.55 + float(fp["field"]) / 260.0 - maxf(0.0, ball.v.length() - 18.0) * 0.012, 0.35, 0.94)
+                var chance: float = clampf(0.55 + float(fp["field"]) / 260.0 - maxf(0.0, ball.v.length() - 18.0) * 0.028, 0.15, 0.94)
                 if f == keeper_a:
                     fp = _player_of(bowl_side, f)
                 if randf() < chance:
