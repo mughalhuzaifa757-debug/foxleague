@@ -90,7 +90,7 @@ static func judge(i: Dictionary) -> Dictionary:
 
     var out: Dictionary = {"type": kind, "across": across, "along": along, "rel": rel, "spd": 0.0, "up": 0.0,
         "helmet": false, "played_on": false, "label": "", "fam": fam}
-    var timing: float = clampf(1.0 - maxf(absf(e) - 0.05, 0.0) / 0.2, 0.3, 1.0)
+    var timing: float = clampf(1.0 - maxf(absf(e) - 0.07, 0.0) / 0.3, 0.6, 1.0)
     match kind:
         "middle", "good":
             var clean: bool = kind == "middle"
@@ -101,15 +101,15 @@ static func judge(i: Dictionary) -> Dictionary:
                 out["rel"] = randf_range(-25.0, 25.0)
                 out["label"] = "Solid defence" if clean else "Blocked"
                 return out
-            var spd: float = lerpf(9.0, 36.0, power) * (1.0 if clean else 0.78) * timing
+            var spd: float = lerpf(9.0, 36.0, power) * (1.08 if clean else 0.94) * timing
             var natural: float = 0.05
             if pz < 3.4 or h > 1.0:
                 natural = 0.08 + 0.18 * clampf((h - 0.6) / 0.9, 0.0, 1.0) * clampf(power, 0.4, 1.0)
             var up: float = spd * natural
             if lofted:
-                # only the middle carries the rope; anything less goes up and stays in the field
-                spd = lerpf(27.0, 34.0, clampf((power - 0.72) / 0.28, 0.0, 1.0)) * (1.0 if clean else 0.76) * timing
-                up = spd * (randf_range(0.36, 0.48) if clean else randf_range(0.5, 0.75))
+                # the middle clears the rope; a slight mishit may or may not
+                spd = lerpf(27.0, 34.0, clampf((power - 0.72) / 0.28, 0.0, 1.0)) * (1.0 if clean else randf_range(0.82, 0.98)) * timing
+                up = spd * (randf_range(0.36, 0.48) if clean else randf_range(0.28, 0.55))
             out["spd"] = spd
             out["up"] = up
             out["rel"] = rel + randf_range(-4.0, 4.0) * (1.0 if clean else 3.0)
@@ -117,7 +117,7 @@ static func judge(i: Dictionary) -> Dictionary:
             out["label"] = "Outside edge!"
             out["rel"] = 180.0 - randf_range(5.0, 34.0)
             out["spd"] = randf_range(14.0, 26.0) * (0.6 if fam == "defend" else 1.0)
-            out["up"] = randf_range(1.0, 4.5)
+            out["up"] = randf_range(-2.5, 3.5)     # many edges die before the slips
         "edge_in":
             out["label"] = "Inside edge!"
             out["rel"] = -(180.0 - randf_range(8.0, 55.0))
@@ -134,7 +134,7 @@ static func judge(i: Dictionary) -> Dictionary:
             out["label"] = "Off the splice!"
             out["rel"] = randf_range(-60.0, 70.0)
             out["spd"] = randf_range(5.0, 11.0)
-            out["up"] = randf_range(2.5, 7.0)
+            out["up"] = randf_range(0.5, 5.0)
         "bottom":
             out["label"] = "Bottom edge!"
             out["rel"] = rel + randf_range(-35.0, 35.0)

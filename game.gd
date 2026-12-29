@@ -1928,7 +1928,7 @@ func _bot_plan_shot() -> void:
         var need: int = int(inn["target"]) - int(inn["runs"])
         var rrr: float = float(need) / maxf(float(balls_left) / 6.0, 0.2)
         pressure = clampf(rrr / 11.0, 0.0, 1.2)
-    var aggr: float = clampf(0.35 + 0.5 * pressure + randf_range(-0.1, 0.2) - float(inn["wkts"]) * 0.025, 0.1, 1.0)
+    var aggr: float = clampf(0.45 + 0.5 * pressure + randf_range(-0.1, 0.2) - float(inn["wkts"]) * 0.025, 0.1, 1.0)
     var power: float = clampf(lerpf(0.3, 1.0, aggr) + randf_range(-0.12, 0.12), 0.3, 1.0)
     var leave: bool = absf(off_rel) > 1.15 and randf() < 0.75
     if float(delivery_info["pitch_z"]) > 7.8 and randf() < 0.4 + 0.3 * (1.0 - aggr):
