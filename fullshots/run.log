@@ -1,0 +1,254 @@
+Godot Engine v4.6.stable.official.89cea1439 - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:364)
+libdbus-1.so.3: cannot open shared object file: No such file or directory
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+
+[FOX] Assets loaded: 50 characters, 115 clips, 12 hand poses.
+[FOX] sounds loaded: 34
+[FULL] inn2 over 0: 0/0 extras 0 bowler=- keeper_z=17.0 outside=3/2 t=14s
+[AUTOTEST] shot bowler_pick
+[AUTOTEST] shot bowl_ui
+[AUTOTEST] shot over_a
+[AUTOTEST] shot over_b
+[AUTOTEST] shot over_c
+[BALL] side=opp contact=top swing=pull up=10.5 spd=18.3 e=0.15 runs=2 2 runs
+[BALL] side=opp contact=edge_in swing=drive up=0.3 spd=17.9 e=0.02 runs=1 1 run
+[BALL] side=opp contact=splice swing=drive up=1.5 spd=5.4 e=-0.00 runs=0 Dot ball
+[BALL] side=opp contact=middle swing=leg up=0.0 spd=26.2 e=-0.03 runs=0 Dot ball
+[BALL] side=opp contact=edge_out swing=sweep up=-0.7 spd=16.6 e=0.03 runs=0 OUT! c †Arslan Rana b Asad Malik
+[BALL] side=opp contact=middle swing=drive up=-0.1 spd=30.2 e=0.02 runs=0 Dot ball
+[FULL] inn2 over 1: 3/1 extras 0 bowler=offspin keeper_z=11.0 outside=2/2 t=140s
+[BALL] side=opp contact=middle swing=drive up=-0.7 spd=25.0 e=0.02 runs=0 Dot ball
+[BALL] side=opp contact=middle swing=drive up=0.9 spd=27.2 e=0.02 runs=0 Dot ball
+[FULL] RESUME test: loading saved match
+[AUTOTEST] shot resumed
+[BALL] side=opp contact=miss swing=drive up=0.0 spd=0.0 e=-0.04 runs=0 Dot ball
+[BALL] side=opp contact=good swing=drive up=0.9 spd=23.1 e=-0.02 runs=2 2 runs
+[BALL] side=opp contact=good swing=pull up=0.4 spd=22.8 e=0.09 runs=2 2 runs
+[BALL] side=opp contact=good swing=drive up=-0.2 spd=24.0 e=0.04 runs=2 2 runs
+[BALL] side=opp contact=middle swing=drive up=-0.4 spd=26.7 e=0.04 runs=2 2 runs
+[FULL] inn2 over 2: 12/1 extras 1 bowler=medfast keeper_z=17.0 outside=2/5 t=284s
+[BALL] side=opp contact=middle swing=cut up=0.4 spd=28.7 e=-0.01 runs=0 Dot ball
+[BALL] side=opp contact=edge_out swing=cut up=-2.4 spd=15.6 e=0.00 runs=0 Dot ball
+[BALL] side=opp contact=miss swing=drive up=0.0 spd=0.0 e=0.05 runs=0 Dot ball
+[BALL] side=opp contact=miss swing=sweep up=0.0 spd=0.0 e=0.08 runs=0 Dot ball
+[BALL] side=opp contact=middle swing=cut up=13.6 spd=30.1 e=-0.01 runs=6 SIX!
+[BALL] side=opp contact=miss swing=cut up=0.0 spd=0.0 e=-0.07 runs=0 Dot ball
+[FULL] inn2 over 3: 18/1 extras 1 bowler=legspin keeper_z=11.0 outside=3/5 t=372s
+[AUTOTEST] shot over_3
+[BALL] side=opp contact=miss swing=cut up=0.0 spd=0.0 e=0.09 runs=0 WIDE
+[BALL] side=opp contact=miss swing=drive up=0.0 spd=0.0 e=0.13 runs=0 Dot ball
+[BALL] side=opp contact=middle swing=drive up=12.0 spd=30.9 e=-0.06 runs=4 FOUR!
+[BALL] side=opp contact=miss swing=cut up=0.0 spd=0.0 e=0.01 runs=0 WIDE
+[BALL] side=opp contact=miss swing=cut up=0.0 spd=0.0 e=0.03 runs=0 WIDE
+[BALL] side=opp contact=miss swing=cut up=0.0 spd=0.0 e=-0.03 runs=0 WIDE
+[BALL] side=opp contact=middle swing=cut up=12.9 spd=28.8 e=0.04 runs=4 FOUR!
+[BALL] side=opp contact=miss swing=drive up=0.0 spd=0.0 e=0.10 runs=0 WIDE
+[BALL] side=opp contact=miss swing=cut up=0.0 spd=0.0 e=0.00 runs=0 WIDE
+[BALL] side=opp contact=miss swing=drive up=0.0 spd=0.0 e=-0.03 runs=0 WIDE
+[BALL] side=opp contact=miss swing=drive up=0.0 spd=0.0 e=-0.03 runs=0 WIDE
+[BALL] side=opp contact=miss swing=drive up=0.0 spd=0.0 e=0.09 runs=0 WIDE
+[BALL] side=opp contact=- swing=- up=0.0 spd=0.0 e=0.00 runs=0 WIDE
+[BALL] side=opp contact=miss swing=drive up=0.0 spd=0.0 e=-0.11 runs=0 WIDE
+[BALL] side=opp contact=miss swing=drive up=0.0 spd=0.0 e=0.01 runs=0 WIDE
+[BALL] side=opp contact=- swing=- up=0.0 spd=0.0 e=0.00 runs=0 WIDE
+[BALL] side=opp contact=miss swing=cut up=0.0 spd=0.0 e=-0.12 runs=0 Dot ball
+[BALL] side=opp contact=good swing=drive up=14.0 spd=25.9 e=0.05 runs=4 FOUR!
+[BALL] side=opp contact=good swing=drive up=10.2 spd=28.2 e=-0.06 runs=4 FOUR!
+[FULL] inn2 over 4: 47/1 extras 14 bowler=lao keeper_z=11.0 outside=5/5 t=655s
+[BALL] side=opp contact=miss swing=pull up=0.0 spd=0.0 e=0.15 runs=0 WIDE
+[BALL] side=opp contact=top swing=sweep up=15.1 spd=16.7 e=-0.18 runs=0 OUT! c Kamran Siddiqui b Zain Shah
+[BALL] side=opp contact=top swing=sweep up=9.2 spd=15.5 e=0.09 runs=1 1 run
+[BALL] side=opp contact=miss swing=cut up=0.0 spd=0.0 e=0.05 runs=0 WIDE
+[BALL] side=opp contact=edge_in swing=drive up=1.6 spd=12.6 e=-0.01 runs=1 1 run
+[BALL] side=opp contact=edge_out swing=pull up=0.8 spd=24.7 e=0.02 runs=2 2 runs
+[BALL] side=opp contact=edge_out swing=cut up=0.0 spd=19.2 e=-0.06 runs=2 2 runs
+[BALL] side=opp contact=edge_out swing=sweep up=0.5 spd=25.9 e=-0.11 runs=3 3 runs
+[BALL] side=opp contact=miss swing=drive up=0.0 spd=0.0 e=0.04 runs=0 WIDE
+[BALL] side=opp contact=middle swing=drive up=15.5 spd=34.0 e=0.01 runs=6 SIX!
+[FULL] inn2 over 5: 66/2 extras 18 bowler=lafast keeper_z=22.0 outside=5/5 t=878s
+[AUTOTEST] shot innings_break
+[FULL] inn3 over 0: 0/0 extras 0 bowler=- keeper_z=17.0 outside=3/2 t=885s
+[AUTOTEST] shot bat_ui
+[BALL] side=user contact=miss swing=cut up=0.0 spd=0.0 e=-0.01 runs=0 Dot ball
+[BALL] side=user contact=edge_in swing=cut up=1.5 spd=17.3 e=0.03 runs=0 OUT! c †Hamza Javed b Noman Niazi
+[BALL] side=user contact=edge_out swing=leg up=-1.3 spd=19.1 e=0.00 runs=0 OUT! c †Hamza Javed b Noman Niazi
+[BALL] side=user contact=miss swing=cut up=0.0 spd=0.0 e=0.00 runs=0 WIDE
+[BALL] side=user contact=miss swing=cut up=0.0 spd=0.0 e=-0.01 runs=0 WIDE
+[AUTOTEST] shot run_mini
+[FULL] RUN pressed legs=0
+[BALL] side=user contact=middle swing=drive up=0.3 spd=27.8 e=-0.01 runs=0 OUT! run out (Faisal Shah)
+[FULL] RUN pressed legs=0
+[BALL] side=user contact=good swing=leg up=0.5 spd=24.2 e=0.02 runs=0 OUT! run out (Talha Ahmed)
+[FULL] RUN pressed legs=0
+[BALL] side=user contact=good swing=drive up=0.2 spd=24.2 e=0.02 runs=0 OUT! run out (Faisal Shah)
+[FULL] inn3 over 1: 2/5 extras 2 bowler=lao keeper_z=11.0 outside=2/2 t=1089s
+[BALL] side=user contact=miss swing=cut up=0.0 spd=0.0 e=0.01 runs=0 WIDE
+[FULL] RUN pressed legs=0
+[BALL] side=user contact=middle swing=pull up=2.0 spd=27.8 e=0.03 runs=1 1 run
+[FULL] RUN pressed legs=0
+[BALL] side=user contact=good swing=leg up=-0.9 spd=24.2 e=0.03 runs=1 1 run
+[BALL] side=user contact=miss swing=drive up=0.0 spd=0.0 e=0.00 runs=0 WIDE
+[BALL] side=user contact=middle swing=cut up=13.6 spd=31.5 e=-0.01 runs=6 SIX!
+[BALL] side=user contact=miss swing=sweep up=0.0 spd=0.0 e=-0.11 runs=0 WIDE
+[FULL] EARLY RUN pressed in play
+[BALL] side=user contact=good swing=drive up=0.7 spd=24.2 e=0.00 runs=1 1 run
+[BALL] side=user contact=miss swing=cut up=0.0 spd=0.0 e=0.00 runs=0 WIDE
+[FULL] RUN pressed legs=0
+[BALL] side=user contact=bottom swing=drive up=0.1 spd=3.8 e=-0.01 runs=1 1 run
+[FULL] RUN pressed legs=0
+[BALL] side=user contact=middle swing=drive up=1.0 spd=27.8 e=0.02 runs=0 OUT! run out (Shahid Awan)
+[FULL] inn3 over 2: 16/6 extras 6 bowler=medfast keeper_z=17.0 outside=2/5 t=1325s
+[BALL] side=user contact=miss swing=cut up=0.0 spd=0.0 e=-0.26 runs=0 WIDE
+[BALL] side=user contact=miss swing=cut up=0.0 spd=0.0 e=0.00 runs=0 Dot ball
+[BALL] side=user contact=miss swing=cut up=0.0 spd=0.0 e=-0.00 runs=0 WIDE
+[BALL] side=user contact=edge_out swing=sweep up=3.3 spd=16.4 e=-0.00 runs=0 OUT! c Fahad Bhatti b Shoaib Khan
+[FULL] RUN pressed legs=0
+[BALL] side=user contact=edge_in swing=cut up=1.6 spd=16.9 e=0.03 runs=1 1 run
+[BALL] side=user contact=miss swing=drive up=0.0 spd=0.0 e=-0.38 runs=0 Dot ball
+[FULL] RUN pressed legs=0
+[BALL] side=user contact=edge_out swing=pull up=-1.5 spd=16.4 e=0.00 runs=0 OUT! run out (Fahad Bhatti)
+[BALL] side=user contact=miss swing=cut up=0.0 spd=0.0 e=0.00 runs=0 WIDE
+[FULL] RUN pressed legs=0
+[FULL] CANCEL pressed
+[FULL] RUN pressed legs=0
+[BALL] side=user contact=middle swing=drive up=-0.9 spd=27.8 e=-0.01 runs=0 OUT! run out (Faisal Shah)
+[FULL] inn3 over 3: 20/9 extras 9 bowler=fast keeper_z=22.0 outside=3/5 t=1567s
+[AUTOTEST] shot over_3
+[BALL] side=user contact=miss swing=drive up=0.0 spd=0.0 e=-0.23 runs=0 Dot ball
+[BALL] side=user contact=good swing=drive up=13.0 spd=29.5 e=-0.00 runs=4 FOUR!
+[FULL] EARLY RUN pressed in play
+[BALL] side=user contact=edge_in swing=drive up=0.3 spd=14.0 e=-0.00 runs=1 1 run
+[FULL] RUN pressed legs=0
+[BALL] side=user contact=good swing=drive up=0.8 spd=24.2 e=-0.00 runs=1 1 run
+[BALL] side=user contact=good swing=drive up=11.2 spd=27.9 e=-0.00 runs=0 OUT! c Noman Niazi b Fahad Bhatti
+[AUTOTEST] shot summary_real
+[FULL] RESULT: Karachi won by 40 runs
+[FULL] SCORECARD
+=== Karachi  66/2  (5.0 overs) ===
+Daniyal Rana  not out   34 (17)  4x4  6x1
+Noman Abbasi  c †Arslan Rana b Asad Malik   0 (3)  4x0  6x0
+Talha Ahmed  c Kamran Siddiqui b Zain Shah   6 (8)  4x0  6x1
+Farhan Mirza  not out   8 (4)  4x0  6x0
+Extras: 18
+Bowling (Lahore):
+Asad Malik  1.0-0-3-1
+Kamran Mirza  1.0-0-9-0
+Omer Rana  1.0-0-6-0
+Yasir Baig  1.0-0-29-0
+Zain Shah  1.0-0-19-1
+Fall of wickets: 3-1 (Noman Abbasi, 0.5), 48-2 (Talha Ahmed, 4.1)
+
+=== Lahore  26/10  (3.5 overs) ===
+Rizwan Shah  c †Hamza Javed b Noman Niazi   0 (2)  4x0  6x0
+Fahad Shah  run out (Talha Ahmed)   0 (1)  4x0  6x0
+Asad Hashmi  c †Hamza Javed b Noman Niazi   0 (1)  4x0  6x0
+Kamran Siddiqui  run out (Faisal Shah)   0 (1)  4x0  6x0
+Asad Malik  run out (Faisal Shah)   0 (1)  4x0  6x0
+Kamran Mirza  c Fahad Bhatti b Shoaib Khan   8 (5)  4x0  6x1
+Arslan Rana  run out (Shahid Awan)   2 (3)  4x0  6x0
+Omer Rana  run out (Faisal Shah)   0 (2)  4x0  6x0
+Yasir Baig  run out (Fahad Bhatti)   1 (2)  4x0  6x0
+Zain Shah  c Noman Niazi b Fahad Bhatti   5 (4)  4x1  6x0
+Rehan Qureshi  not out   1 (1)  4x0  6x0
+Extras: 9
+Bowling (Karachi):
+Noman Niazi  1.0-0-2-2
+Shahid Awan  1.0-0-14-0
+Shoaib Khan  1.0-0-4-1
+Fahad Bhatti  0.5-0-6-1
+Fall of wickets: 0-1 (Rizwan Shah, 0.2), 0-2 (Asad Hashmi, 0.3), 2-3 (Kamran Siddiqui, 0.4), 2-4 (Fahad Shah, 0.5), 2-5 (Asad Malik, 1.0), 16-6 (Arslan Rana, 2.0), 18-7 (Kamran Mirza, 2.2), 19-8 (Yasir Baig, 2.5), 20-9 (Omer Rana, 3.0), 26-10 (Zain Shah, 3.5)
+
+[FULL] finished bowled=48 swings=52 total_s=1710
+WARNING: 2 RIDs of type "CanvasItem" were leaked.
+     at: _free_rids (servers/rendering/renderer_canvas_cull.cpp:2692)
+ERROR: 41 RID allocations of type 'N5GLES37TextureE' were leaked at exit.
+ERROR: Texture with GL ID of 53: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 54: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 55: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 56: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 57: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 58: leaked 174762 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 59: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 60: leaked 174762 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 61: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 62: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 63: leaked 524288 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 64: leaked 524288 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 74: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 75: leaked 2097152 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 163: leaked 524288 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 164: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 165: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 169: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 170: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 171: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 172: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 173: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 174: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 175: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 177: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 178: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 179: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 180: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 181: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 182: leaked 524288 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 183: leaked 699050 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 184: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 176: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 186: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 188: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 166: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 167: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 189: leaked 699050 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 200: leaked 174762 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 201: leaked 174762 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 202: leaked 174762 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: 37 RID allocations of type 'PN18TextServerAdvanced22ShapedTextDataAdvancedE' were leaked at exit.
+ERROR: 2 RID allocations of type 'PN18TextServerAdvanced12FontAdvancedE' were leaked at exit.
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2641)
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:810)
