@@ -309,11 +309,18 @@ func reach_for(n: String, at: float, target: Vector3) -> Array:
         return none
     var keep_q: Array = cur_q.duplicate()
     var keep_h: Vector3 = cur_h
+    var keep_pose: Array = _rotations()
+    var hips: int = int(bone_idx[0])
+    var keep_pos: Vector3 = skel.get_bone_pose_position(hips) if hips >= 0 else Vector3.ZERO
     if not play(n, false, 1.0, at, 0.0):
         return none
     var gap: Vector3 = target - sweet_spot()
     cur_q = keep_q
     cur_h = keep_h
+    for i in keep_pose.size():
+        skel.set_bone_pose_rotation(i, keep_pose[i])
+    if hips >= 0:
+        skel.set_bone_pose_position(hips, keep_pos)
     if gap.length() > 1.0:
         return none
     var across: Vector3 = Vector3(gap.x, 0.0, gap.z).limit_length(0.6)
