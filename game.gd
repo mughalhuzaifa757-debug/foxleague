@@ -2872,6 +2872,10 @@ func _finish_ball(r: Dictionary) -> void:
     var bs: Dictionary = inn["bstats"][cur_bowler["name"]]
     var ss: Dictionary = inn["stats"][int(inn["striker"])]
     var msg: String = String(r.get("text", ""))
+    if "autofull" in OS.get_cmdline_user_args():
+        var res: Dictionary = shot.get("res", {})
+        print("[BALL] side=%s contact=%s swing=%s up=%.1f spd=%.1f e=%.2f runs=%d %s" % [bat_side, String(res.get("type", "-")), String(res.get("fam", "-")),
+            float(res.get("up", 0.0)), float(res.get("spd", 0.0)), float(shot.get("e", 0.0)), runs, msg])
     if bool(r.get("wide", false)):
         inn["runs"] = int(inn["runs"]) + 1
         inn["extras"] = int(inn["extras"]) + 1
