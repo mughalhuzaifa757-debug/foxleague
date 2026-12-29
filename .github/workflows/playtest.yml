@@ -24,6 +24,11 @@ jobs:
       - name: Import the project
         run: godot --headless --editor --quit > import.log 2>&1 || true
 
+      - name: Check the contact model
+        run: |
+          mkdir -p shots
+          godot --headless -s res://tools/sim_contact.gd > shots/sim.log 2>&1 || true
+          cat shots/sim.log
       - name: Play the game on a virtual screen
         run: |
           mkdir -p shots

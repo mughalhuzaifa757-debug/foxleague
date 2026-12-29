@@ -17,6 +17,7 @@ const BowlerPickS := preload("res://bowler_pick.gd")
 const SummaryS := preload("res://summary.gd")
 const FieldMapS := preload("res://field_map.gd")
 const PitchMiniS := preload("res://pitch_mini.gd")
+const ContactS := preload("res://contact.gd")
 
 const STUMP_Z := 10.06
 const BOWL_Z := -10.06
@@ -1799,19 +1800,17 @@ func _commit_shot(rel: float, power: float, _unused: float, aimed: bool, forced_
     var length_z: float = pitch_z
     var lofted: bool = power > 0.72 and aimed
     var clip: String = _pick_shot(rel, power, lofted, length_z, bool(delivery_info["spin"]), aimed)
-    var q: float = 0.0
-    var label: String = ""
-    if ae < 0.07:
-        q = 1.0
-        label = "Perfect timing!"
-    elif ae < 0.13:
-        q = 0.75
-        label = "Good timing"
-    elif ae < 0.22:
-        q = 0.4
-        label = "Mistimed"
-    shot = {"rel": rel, "power": power, "q": q, "label": label, "e": e, "clip": clip, "lofted": lofted, "aimed": aimed}
-    if q > 0.0 and A > 0.03:
+    var at: Vector3 = ball.predict_to_z(BAT_Z, 2.5)["pos"]
+    var faced: int = int(inn["stats"][int(inn["striker"])].get("balls", 0))
+    var rating: float = _rating(teams[bat_side]["order"][int(inn["striker"])], "bat")
+    var settled: float = clampf(1.35 - float(faced) * 0.025, 0.9, 1.35) * lerpf(1.3, 0.85, rating)
+    var res: Dictionary = ContactS.judge({"e": e / maxf(shot_mod, 0.5), "line": (at.x - batter_a.position.x) * off_sign, "height": at.y,
+        "pitch_z": length_z, "speed": float(delivery_info["speed"]), "away": (ball.turn_kick + ball.seam_kick) * off_sign,
+        "swing": ball.swing_a * off_sign, "clip": clip, "power": power, "lofted": lofted, "rel": rel, "set": settled,
+        "var": float(cfg["pitch"]["var"])})
+    shot = {"rel": rel, "power": power, "e": e, "clip": clip, "lofted": lofted, "aimed": aimed, "res": res}
+    var connects: bool = String(res["type"]) != "miss" or bool(res["helmet"])
+    if connects and A > 0.03:
         # swing the bat so that contact meets the ball
         shot_pending = true
         var cont: float = 0.7
@@ -1826,7 +1825,11 @@ func _commit_shot(rel: float, power: float, _unused: float, aimed: bool, forced_
             var avail: float = A
             if avail < lead:
                 spd = clampf((cont - start) / maxf(avail, 0.05), 1.0, 2.2)
-            var reach: Array = batter_a.reach_for(clip, cont, ball.predict_to_z(BAT_Z, 2.5)["pos"])
+            # put the bat where the model says the ball strikes it (edges and toe show as such)
+            var mid: Vector3 = at - Vector3(float(res["across"]) * off_sign, clampf(float(res["along"]), -0.25, 0.25), 0.0)
+            var reach: Array = [Vector3.ZERO, Vector3.ZERO]
+            if String(res["type"]) != "miss":
+                reach = batter_a.reach_for(clip, cont, mid)
             batter_a.play(clip, false, spd, start, 0.12)
             batter_a.step = reach[0]
             batter_a.aim = reach[1]
@@ -1838,10 +1841,12 @@ func _commit_shot(rel: float, power: float, _unused: float, aimed: bool, forced_
         if power < 0.38 and not aimed:
             miss_clip = "bat_leave_alone"
         _clip(batter_a, [miss_clip, "bat_miss_play_and_miss"], false, 1.2, maxf(batter_a.contact_time() - 0.3, 0.0), 0.12)
-        if e > 0.0:
+        if e > 0.12:
             mui.set_msg("Too early!")
-        else:
+        elif e < -0.12:
             mui.set_msg("Too late!")
+        else:
+            mui.set_msg("Beaten!")
 
 
 func lofted_shot_back(d: Vector3) -> bool:
@@ -1937,51 +1942,34 @@ func _apply_shot_at_contact() -> void:
     # called when the ball reaches the bat plane and a swing is pending
     shot_pending = false
     _judge_height()
-    var q: float = float(shot["q"])
+    var res: Dictionary = shot["res"]
+    var kind: String = String(res["type"])
     var c: Vector3 = ball.p
-    var rel_off: float = (c.x - (batter_a.position.x + 0.5 * off_sign)) * off_sign
-    if rel_off > SHOT_REACH_OFF or rel_off < -SHOT_REACH_LEG or c.y > 1.9:
-        q = 0.0
-    if q <= 0.0:
-        mui.set_msg("Missed!")
+    if bool(res["helmet"]):
+        _helmet_hit()
         return
-    var label: String = String(shot["label"])
-    var e: float = float(shot["e"])
-    if q < 0.75:
-        label += " (early)" if e > 0.0 else " (late)"
-    var power: float = float(shot["power"])
-    var defensive: bool = power < 0.38 or not bool(shot["aimed"])
-    var a: float = deg_to_rad(float(shot["rel"]) * off_sign)
-    var err: float = (1.0 - q) * 28.0
-    var ang: float = a + deg_to_rad(randf_range(-err, err))
-    var dir := Vector3(sin(ang), 0.0, -cos(ang))
-    var spd: float = lerpf(9.0, 36.0, power) * (0.5 + 0.5 * q)
-    # elevation follows the ball: a flat drive stays on the ground, a short ball at chest height is hit up
-    var pz: float = pitch_z
-    var cy: float = c.y
+    # safety: nothing that is out of the bat's reach can be hit
+    var line: float = (c.x - batter_a.position.x) * off_sign
+    if kind == "miss" or line > SHOT_REACH_OFF or line < -SHOT_REACH_LEG or c.y > 1.9:
+        mui.set_msg("Beaten!")
+        return
+    var defensive: bool = String(res["fam"]) == "defend"
+    var edge: bool = kind in ["edge_out", "edge_in", "top", "bottom", "leading", "splice"]
     var lofted_s: bool = bool(shot["lofted"])
-    var natural: float = 0.05
-    if pz < 3.4 or cy > 1.0:
-        natural = 0.10 + 0.22 * clampf((cy - 0.6) / 0.9, 0.0, 1.0) * clampf(power, 0.4, 1.0)
-    var up: float = spd * natural
-    if defensive:
-        spd = randf_range(1.5, 5.0)
-        up = 0.2
-        dir = Vector3(randf_range(-0.4, 0.4), 0.0, -1.0).normalized()
-    elif lofted_s and q >= 0.75:
-        up = spd * (0.34 + 0.12 * randf()) * (0.65 if cy < 0.4 else 1.0)
-    elif lofted_s and q >= 0.5:
-        up = spd * (0.2 + 0.1 * randf())
-    elif q < 0.5:
-        up = spd * (0.5 if lofted_s else natural + 0.12)
-    var edge: bool = (q < 0.5 and randf() < 0.28 and not defensive)
-    if edge:
-        dir = Vector3(randf_range(-0.7, 0.7), 0.0, 1.0).normalized()
-        spd = randf_range(8.0, 20.0)
-        up = spd * randf_range(0.1, 0.35)
-        label = "Edged!"
+    var a: float = deg_to_rad(float(res["rel"]) * off_sign)
+    var dir := Vector3(sin(a), 0.0, -cos(a))
+    var spd: float = float(res["spd"])
+    var up: float = float(res["up"])
+    var label: String = String(res["label"])
+    var q: float = 1.0 if kind == "middle" else (0.7 if kind == "good" else 0.3)
+    if bool(res["played_on"]) and not (no_ball or free_hit):
+        Sfx.play("bat_edge")
+        stad.hit_stumps("bat")
+        mui.set_msg("Played on!")
+        _wicket("bowled")
+        return
     ball.is_hit = true
-    if defensive and q < 0.45 and randf() < 0.35:
+    if defensive and edge:
         _clip(batter_a, ["bat_edge_nick_defensive"], false, 1.0, 0.0, 0.05)
     Sfx.play("bat_edge" if edge else ("bat_defend" if defensive else ("bat_hit_hard" if q >= 0.75 else "bat_hit_soft")))
     ball.bounces = 0
@@ -2007,9 +1995,24 @@ func _apply_shot_at_contact() -> void:
         mui.show_run_controls(true, false)
         mui.set_hint("Tap RUN to go as soon as it is safe. The small pitch shows both batters.")
     var kk: Node3D = keeper_a
-    if edge:
+    if kind == "edge_out":
         _clip(kk, ["keeper_take_ball_chest"], false)
-    _clip(batter_a, ["bat_stance_idle"], true, 1.0, 0.0, 0.4) if false else null
+
+
+## A short ball through the pull shot: it smacks into the helmet and drops.
+func _helmet_hit() -> void:
+    Sfx.play("ball_hits_pad")
+    stad.set_crowd_excite(1.2)
+    ball_node.visible = false
+    ball_shadow.visible = false
+    mui.set_msg("Hit on the helmet!")
+    _clip(batter_a, ["general_disappointed_head_down"], false, 1.0, 0.0, 0.1)
+    if no_ball:
+        _finish_ball({"runs": 0, "noball": true, "text": "NO BALL - hit on the helmet", "legal": false})
+    elif randf() < 0.3:
+        _finish_ball({"runs": 1, "bye": true, "text": "Off the helmet - 1 leg bye", "leg": true, "legal": true})
+    else:
+        _finish_ball({"runs": 0, "text": "Hit on the helmet - dot ball", "legal": true})
 
 
 func _start_chase() -> void:
@@ -2363,7 +2366,10 @@ func _play_step(delta: float) -> void:
     all_f.append(keeper_a)
     all_f.append(bowler_a)
     # only a ball lifted above waist height can be caught; ground shots are fielded, not caught
-    if ball.bounces == 0 and ball.p.y > 0.75 and ball.p.y < 2.6:
+    var edged: bool = not shot.is_empty() and shot.has("res") and String(shot["res"]["type"]) == "edge_out"
+    if edged and ball.bounces == 0 and ball.v.z > 0.0:
+        keeper_a.position.x = move_toward(keeper_a.position.x, ball.p.x, 4.5 * delta)
+    if ball.bounces == 0 and ball.p.y > (0.2 if edged else 0.75) and ball.p.y < 2.6:
         for f in all_f:
             if dropped.has(f):
                 continue
@@ -2398,8 +2404,20 @@ func _play_step(delta: float) -> void:
     if ball.bounces > 0 and Vector2(ball.v.x, ball.v.z).length() < 0.6:
         var nearest = chaser
         if nearest == null:
-            nearest = keeper_a
-        _fielded(nearest)
+            var best: float = 1e9
+            for f in fielders + [bowler_a, keeper_a]:
+                var dn: float = Vector2(f.position.x - ball.p.x, f.position.z - ball.p.z).length()
+                if dn < best:
+                    best = dn
+                    nearest = f
+        if Vector2(nearest.position.x - ball.p.x, nearest.position.z - ball.p.z).length() < 1.2:
+            _fielded(nearest)
+        else:
+            chaser = nearest
+            chase_target = Vector3(ball.p.x, 0.0, ball.p.z)
+            if nearest.clip_name != "field_run_chase":
+                nearest.rate = 0.0
+                _clip(nearest, ["field_run_chase"], true)
 
 
 func _move_fielders(delta: float) -> void:

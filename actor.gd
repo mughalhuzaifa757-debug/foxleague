@@ -273,7 +273,7 @@ func _apply(dt: float) -> void:
     if not ov.is_empty():
         ov_t += dt * speed
         var at: float = ov_t if looping else minf(ov_t, FoxClips.seconds(ov) - 0.001)
-        var root: Vector3 = FoxClips.pose(skel, ov, at, ov_from, w)
+        var root: Vector3 = FoxClips.pose(skel, ov, at, ov_from, w, looping)
         hp = prev_h.lerp(root, w) if w < 1.0 else root
         cur_h = hp
     elif w < 1.0 and not ov_from.is_empty():
@@ -316,7 +316,7 @@ func reach_for(n: String, at: float, target: Vector3) -> Array:
     cur_h = keep_h
     if gap.length() > 1.0:
         return none
-    var across: Vector3 = Vector3(gap.x, 0.0, gap.z).limit_length(0.45)
+    var across: Vector3 = Vector3(gap.x, 0.0, gap.z).limit_length(0.6)
     return [across, skel.global_transform.basis.inverse() * (gap - across).limit_length(0.3)]
 
 
@@ -338,7 +338,7 @@ func pose_from(hp: Vector3, q: Array, grip: float = 0.0, rec_name: String = "", 
                 skel.set_bone_pose_rotation(bi, qi)
     var hi: int = int(bone_idx[0])
     if not ov.is_empty():
-        FoxClips.pose(skel, ov, ov_t)
+        FoxClips.pose(skel, ov, ov_t, [], 1.0, false)
     if hi >= 0:
         skel.set_bone_pose_position(hi, hp * hips_scale)
     if anat:

@@ -53,6 +53,7 @@ const SEQ := {
 
 var g: Node = null
 var enabled: bool = true
+var vis_keep: Dictionary = {}
 var rec: Array = []
 var acc: float = 0.0
 var active: bool = false
@@ -304,6 +305,10 @@ func skip() -> void:
 
 func _end() -> void:
     active = false
+    for a in vis_keep:
+        if is_instance_valid(a):
+            a.visible = vis_keep[a]
+    vis_keep.clear()
     lbl_cam.visible = false
     btn_skip.visible = false
     path_im.clear_surfaces()
@@ -332,9 +337,15 @@ func step(delta: float) -> void:
             _start_cam()
             return
     var fr: Dictionary = rec[i]
+    if vis_keep.is_empty():
+        for a in g.all_actors:
+            vis_keep[a] = a.visible
+    for a in g.all_actors:
+        a.visible = false
     for e in fr["a"]:
         var a = e[0]
         if is_instance_valid(a):
+            a.visible = true
             a.transform = e[1]
             a.pose_from(e[2], e[3], e[4], e[5], e[6], e[7])
             if a.pivot != null:

@@ -28,11 +28,11 @@ static func seconds(c: Dictionary) -> float:
 
 ## Pose the whole skeleton at time `at` (looping). Returns the hips position (rig units).
 ## With w < 1 the result is blended from `from` (one rotation per bone).
-static func pose(s: Skeleton3D, c: Dictionary, at: float, from: Array = [], w: float = 1.0) -> Vector3:
+static func pose(s: Skeleton3D, c: Dictionary, at: float, from: Array = [], w: float = 1.0, loop: bool = true) -> Vector3:
     var n: int = int(c["frames"])
     var fi: float = fposmod(at, seconds(c)) * float(c["fps"])
     var f0: int = int(fi) % n
-    var f1: int = (f0 + 1) % n
+    var f1: int = (f0 + 1) % n if loop else mini(f0 + 1, n - 1)
     var a: float = fi - floorf(fi)
     var bones: Dictionary = c["bones"]
     for i in s.get_bone_count():
