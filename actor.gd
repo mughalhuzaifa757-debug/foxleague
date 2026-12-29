@@ -321,7 +321,7 @@ func reach_for(n: String, at: float, target: Vector3) -> Array:
         skel.set_bone_pose_rotation(i, keep_pose[i])
     if hips >= 0:
         skel.set_bone_pose_position(hips, keep_pos)
-    if gap.length() > 1.0:
+    if gap.length() > 1.3:
         return none
     var across: Vector3 = Vector3(gap.x, 0.0, gap.z).limit_length(0.6)
     return [across, skel.global_transform.basis.inverse() * (gap - across).limit_length(0.3)]
