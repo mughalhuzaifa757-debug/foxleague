@@ -809,6 +809,8 @@ func _setup_field_side() -> void:
         a.visible = false
     keeper_a.attach_gear("gear_keeper_pad_left.glb", ft["c1"], ft["c2"])
     keeper_a.attach_gear("gear_keeper_pad_right.glb", ft["c1"], ft["c2"])
+    keeper_a.attach_gear("gear_keeper_glove_left.glb", ft["c1"], ft["c2"])
+    keeper_a.attach_gear("gear_keeper_glove_right.glb", ft["c1"], ft["c2"])
     _hands(keeper_a, "hand_keeper_open", "hand_keeper_open")
     var spots: Array = _field_spots()
     # best fielders go to the deep spots (end of the list)

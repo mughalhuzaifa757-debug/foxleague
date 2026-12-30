@@ -1,6 +1,7 @@
 extends Node
 ## Loads the packed game assets (characters, gear, animations, logos) at run time.
 
+const GearMesh := preload("res://gearmesh.gd")
 const ActorScript := preload("res://actor.gd")
 const ROW := 87   # floats per animation frame: 3 hips position + 21 bone rotations x 4
 
@@ -181,7 +182,19 @@ func tone_skin(root: Node, tone: int) -> void:
                 (m as StandardMaterial3D).albedo_color = SKIN_TONES[clampi(tone, 0, SKIN_TONES.size() - 1)]
 
 
+## Gear made in code (gearmesh.gd) rather than loaded from the pack.
+const BUILT_GEAR := {
+    "gear_helmet.glb": {"attachBone": "head"},
+    "gear_keeper_glove_left.glb": {"attachBone": "leftHand"},
+    "gear_keeper_glove_right.glb": {"attachBone": "rightHand"},
+}
+
+
 func gear_node(file_name: String, c1: Color, c2: Color) -> Node3D:
+    if file_name == "gear_helmet.glb":
+        return GearMesh.helmet(c1)
+    if file_name.begins_with("gear_keeper_glove_"):
+        return GearMesh.glove(c1, 1.0 if file_name.ends_with("left.glb") else -1.0)
     if not misc_index.has(file_name):
         return null
     var scene: Node = load_glb(_misc_bytes(file_name))
