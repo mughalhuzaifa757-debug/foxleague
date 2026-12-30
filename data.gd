@@ -172,12 +172,18 @@ func ai_toss_choice(pitch: Dictionary, weather: Dictionary) -> Array:
 const EDIT_PATH := "user://fox_squad.json"
 
 
+## A player's own body choices from the editor; anything not chosen follows the preset look.
+func look_of(p: Dictionary) -> Dictionary:
+    return {"shape": String(p.get("shape", "")), "height": float(p.get("height", 0.0)), "skin": int(p.get("skin", -1))}
+
+
 func save_edits() -> void:
     var out := {}
     for id in squads.keys():
         var arr: Array = []
         for p in squads[id]:
-            arr.append({"name": p["name"], "char": p["char"], "left": p["left"], "role": p["role"], "btype": p["btype"], "captain": p["captain"], "bat": p["bat"], "bowl": p["bowl"]})
+            arr.append({"name": p["name"], "char": p["char"], "left": p["left"], "role": p["role"], "btype": p["btype"], "captain": p["captain"], "bat": p["bat"], "bowl": p["bowl"],
+                "shape": p.get("shape", ""), "height": p.get("height", 0.0), "skin": p.get("skin", -1)})
         out[id] = arr
     var f := FileAccess.open(EDIT_PATH, FileAccess.WRITE)
     if f != null:
@@ -208,6 +214,9 @@ func _load_edits() -> void:
             sq[k]["captain"] = bool(e.get("captain", sq[k]["captain"]))
             sq[k]["bat"] = float(e.get("bat", sq[k]["bat"]))
             sq[k]["bowl"] = float(e.get("bowl", sq[k]["bowl"]))
+            sq[k]["shape"] = String(e.get("shape", ""))
+            sq[k]["height"] = float(e.get("height", 0.0))
+            sq[k]["skin"] = int(e.get("skin", -1))
 
 
 func reset_team(id: String) -> void:

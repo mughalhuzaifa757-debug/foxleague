@@ -431,7 +431,7 @@ func _build_actors() -> void:
     for side in ["user", "opp"]:
         var t: Dictionary = teams[side]
         for p in t["order"]:
-            var a = Assets.make_actor(int(p["char"]), t["c1"], t["c2"], {})
+            var a = Assets.make_actor(int(p["char"]), t["c1"], t["c2"], Data.look_of(p))
             add_child(a)
             a.visible = false
             a.rate = 0.2
@@ -478,7 +478,7 @@ func _place(a: Node3D, pos: Vector3, face: Vector3, left: bool = false) -> void:
     a.visible = true
     a.position = pos
     a.face_dir(face)
-    a.scale = Vector3(-1.0 if left else 1.0, 1.0, 1.0)
+    a.set_mirror(left)
 
 
 func _bat_rot(left: bool) -> void:
@@ -818,7 +818,7 @@ func _setup_field_side() -> void:
         var a = _actor_of(bowl_side, p)
         a.attach_gear("gear_cap.glb", ft["c1"], ft["c2"])
         _hands(a, "hand_relaxed", "hand_relaxed")
-        a.scale = Vector3.ONE
+        a.set_mirror(false)
         fielders.append(a)
         fielder_players[a] = p
         if k < spots.size():
@@ -1076,7 +1076,7 @@ func _prepare_bowler_actor() -> void:
     bowler_a.rate = 0.0
     _place(bowler_a, run_start, Vector3(0.0, 0.0, 1.0))
     var mir: bool = _bowl_mirror()
-    bowler_a.scale = Vector3(-1.0 if mir else 1.0, 1.0, 1.0)
+    bowler_a.set_mirror(mir)
     var bt: String = String(cur_bowler["btype"])
     var grip: String = "hand_ball_grip_fast"
     if bt == "offspin" or bt == "lao":
@@ -1321,7 +1321,8 @@ func _update_radar(delta: float) -> void:
         return
     radar_t = 0.0
     var show: bool = st != St.LOADING and st != St.TOSS and keeper_a != null and not fielders.is_empty()
-    radar.visible = show and field_overlay == null and (bp_view == null or not is_instance_valid(bp_view))
+    var covered: bool = (rp != null and rp.active) or (tv != null and tv.active)
+    radar.visible = show and not covered and field_overlay == null and (bp_view == null or not is_instance_valid(bp_view))
     if not radar.visible:
         return
     var pts: Array = []
@@ -1592,7 +1593,7 @@ func _start_delivery() -> void:
     if (randf() < 0.012 + (1.0 - skill) * 0.02 or bool(plan.get("force_nb", false))) and not free_hit_blocked():
         no_ball = true
     bowler_a.position = run_start
-    bowler_a.scale = Vector3(-1.0 if _bowl_mirror() else 1.0, 1.0, 1.0)
+    bowler_a.set_mirror(_bowl_mirror())
     bowler_a.face_dir(Vector3(0.0, 0.0, 1.0))
     var cn: String = _delivery_clip()
     if not _clip(bowler_a, [cn, "bowl_fast_runup_and_delivery"], false, 1.0, 0.0, 0.2):
@@ -2078,6 +2079,19 @@ func _start_chase() -> void:
 
 # ================================================================== frame loop
 
+## How long a player's pose may stay unchanged: 0 (every frame) when big on screen, a little longer
+## when small in the distance, and the player's own slow rate when off screen.
+func _pose_interval(view: Camera3D, a: Node3D) -> float:
+    if view == null:
+        return 1.0
+    var chest: Vector3 = a.global_position + Vector3(0.0, 1.0, 0.0)
+    if not view.is_position_in_frustum(chest):
+        return 1.0
+    # half the height of the view, in metres, at the player's distance
+    var span: float = view.global_position.distance_to(chest) * tan(deg_to_rad(view.fov * 0.5))
+    return 0.0 if span < 9.0 else 1.0 / 24.0
+
+
 func _process(delta: float) -> void:
     if st == St.LOADING:
         return
@@ -2088,9 +2102,10 @@ func _process(delta: float) -> void:
         return
     if rp != null:
         rp.record(delta)
+    var view: Camera3D = get_viewport().get_camera_3d()
     for a in all_actors:
         if a.visible:
-            a.tick(delta)
+            a.tick(delta, _pose_interval(view, a))
     _update_camera(delta)
     _update_radar(delta)
     _update_pitch_mini()
@@ -2453,7 +2468,8 @@ func _move_fielders(delta: float) -> void:
         if dist > 0.7:
             f.position = cur.move_toward(tv, sp * delta)
             var want: float = atan2(tv.x - cur.x, tv.z - cur.z)
-            f.rotation.y = lerp_angle(f.rotation.y, want, clampf(delta * 9.0, 0.0, 1.0))
+            var yaw: float = lerp_angle(atan2(f.basis.z.x, f.basis.z.z), want, clampf(delta * 9.0, 0.0, 1.0))
+            f.face_dir(Vector3(sin(yaw), 0.0, cos(yaw)))
             if f.clip_name != "field_run_chase":
                 _clip(f, ["field_run_chase"], true)
         elif f.clip_name != "field_ready_stance":

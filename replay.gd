@@ -31,7 +31,7 @@ const CAMS: Array = [
     ["Slips", Vector3(5.0, 1.0, 16.0), "fixed", Vector3(0, 1.0, 10), 40.0, false],
     ["Mid-wicket", Vector3(-12.0, 1.4, 6.0), "fixed", Vector3(0, 1.0, 9), 40.0, false],
     ["Cover cam", Vector3(14.0, 1.4, 6.0), "fixed", Vector3(0, 1.0, 9), 40.0, false],
-    ["Fish-eye", Vector3(0.6, 0.35, 8.6), "fixed", Vector3(0, 0.6, 10), 95.0, false],
+    ["Fish-eye", Vector3(1.5, 0.5, 7.1), "fixed", Vector3(0, 0.8, 9.6), 68.0, false],
     ["Run-out cam", Vector3(7.0, 2.0, 12.0), "fixed", Vector3(0, 0.6, 10), 36.0, false],
     ["Keeper view", Vector3(0.0, 1.2, 12.5), "fixed", Vector3(0, 1.0, -8), 36.0, false],
     ["Wide stadium", Vector3(-30.0, 22.0, -40.0), "fixed", Vector3(0, 1.0, 0), 50.0, false],
@@ -58,6 +58,7 @@ const DEEP := [16, 17, 18, 19]
 var g: Node = null
 var enabled: bool = true
 var vis_keep: Dictionary = {}
+var pos_keep: Dictionary = {}
 var rec: Array = []
 var acc: float = 0.0
 var active: bool = false
@@ -294,6 +295,9 @@ func _begin(p: Dictionary) -> void:
     Sfx.play("replay_wipe_swoosh")
     _start_cam()
     g.mui.visible = false
+    pos_keep.clear()
+    for a in g.all_actors:
+        pos_keep[a] = [a.transform, a.pivot.position if a.pivot != null else Vector3.ZERO]
     if g.radar != null:
         g.radar.visible = false
 
@@ -365,6 +369,12 @@ func _end() -> void:
         if is_instance_valid(a):
             a.visible = vis_keep[a]
     vis_keep.clear()
+    for a in pos_keep:
+        if is_instance_valid(a):
+            a.transform = pos_keep[a][0]
+            if a.pivot != null:
+                a.pivot.position = pos_keep[a][1]
+    pos_keep.clear()
     lbl_cam.visible = false
     btn_skip.visible = false
     path_im.clear_surfaces()

@@ -98,7 +98,8 @@ func wipe() -> void:
 
 ## A shot on one player, from in front of him. side moves the camera left or right.
 func close(who: Node3D, dist: float, height: float, side: float, fov: float, dur: float, text: Dictionary = {}) -> Dictionary:
-    return {"who": who, "dist": dist, "h": height, "side": side, "fov": fov, "dur": dur, "text": text}
+    # a little further back than asked: the faces do not hold up to a very tight shot
+    return {"who": who, "dist": dist * 1.2, "h": height, "side": side, "fov": fov, "dur": dur, "text": text}
 
 
 ## A fixed shot of a part of the ground.

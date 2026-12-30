@@ -7,27 +7,28 @@ signal settings_applied
 
 const UI := preload("res://ui_kit.gd")
 const Extras := preload("res://extras.gd")
+const Gui := preload("res://gui.gd")
 var extras: RefCounted
 
 var btn_resume: Button = null
 var cfg: Dictionary = {}
 var panels: Dictionary = {}
 var team_step: int = 0
-var picked_team: int = 0
-var card_group := ButtonGroup.new()
-var lbl_team_title: Label
-var team_cards: Array = []
-var btn_team_next: Button
-var lineup_box: VBoxContainer
-var lbl_lineup_msg: Label
+var picked_team: int = -1
+var team_view: Control
+var lineup_view: Control
+var setup_view: Control
+var lineup_msg: String = ""
 var user_order: Array = []
+const SHAPES := ["slim", "medium", "heavy"]
+const SWATCHES := [Color(0.94, 0.78, 0.66), Color(0.86, 0.68, 0.54), Color(0.76, 0.58, 0.44), Color(0.66, 0.48, 0.35), Color(0.50, 0.35, 0.25), Color(0.34, 0.23, 0.17)]
+var ed_look: Dictionary = {"shape": "", "height": 0.0, "skin": -1}
+var ed_tabs: Array = []
+var ed_height_lbl: Label
 var opt_overs: OptionButton
 var opt_pitch: OptionButton
 var opt_weather: OptionButton
 var opt_moon: OptionButton
-var lbl_pitch_desc: Label
-var lbl_weather_desc: Label
-var lbl_setup_title: Label
 var lbl_bench: Label
 var lbl_device: Label
 var lbl_lock: Label
@@ -46,7 +47,6 @@ var chk_pro: CheckButton
 var chk_timing: CheckButton
 var chk_adv: CheckButton
 var settings_return: String = "menu"
-var moon_row: Control
 
 
 func _ready() -> void:
@@ -108,129 +108,82 @@ func _on_settings_from_menu() -> void:
 
 # ------------------------------------------------------------------ team select
 
-var teams_scroll: ScrollContainer = null
-var press_pos := Vector2.ZERO
-var press_scroll: int = 0
+func _screen(id: String) -> Control:
+    var g := Gui.new("bg_menu")
+    add_child(g)
+    panels[id] = g
+    g.visible = false
+    return g
 
 
-## Cards ignore the mouse so a finger drag scrolls the list. A short tap picks the card under the finger.
-var drag_vel: float = 0.0
-var drag_on: bool = false
-
-
-func _on_teams_input(ev: InputEvent, scroll: ScrollContainer) -> void:
-    if ev is InputEventMouseMotion and drag_on:
-        var dx: float = (ev as InputEventMouseMotion).relative.x
-        scroll.scroll_horizontal = int(scroll.scroll_horizontal - dx)
-        drag_vel = lerpf(drag_vel, dx, 0.5)
-    elif ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
-        if ev.pressed:
-            press_pos = ev.position
-            press_scroll = scroll.scroll_horizontal
-            drag_on = true
-            drag_vel = 0.0
-        else:
-            drag_on = false
-            if (ev.position - press_pos).length() < 22.0 and absi(scroll.scroll_horizontal - press_scroll) < 8:
-                for i in team_cards.size():
-                    var c: Control = team_cards[i]
-                    var r := Rect2(c.global_position, c.size)
-                    if r.has_point(scroll.get_global_transform() * ev.position):
-                        (team_cards[i] as Button).button_pressed = true
-                        break
-            elif absf(drag_vel) > 2.0:
-                var tw := create_tween()
-                tw.tween_property(scroll, "scroll_horizontal", int(scroll.scroll_horizontal - drag_vel * 14.0), 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-
-
-func _nudge_teams(dir: int) -> void:
-    var tw := create_tween()
-    tw.tween_property(teams_scroll, "scroll_horizontal", int(teams_scroll.scroll_horizontal + dir * 500), 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+func _logo_at(g, id: String, r: Rect2) -> void:
+    var t := TextureRect.new()
+    t.texture = Assets.logo(id)
+    t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    g.stage.add_child(t)
+    t.position = r.position
+    t.size = r.size
 
 
 func _build_team_select() -> void:
-    var d: Dictionary = UI.make_panel(self, 1200.0, true)
-    panels["teams"] = d["panel"]
-    var box: VBoxContainer = d["box"]
-    box.add_theme_constant_override("separation", 6)
-    lbl_team_title = UI.label("Choose your team", 36, UI.ACCENT)
-    box.add_child(lbl_team_title)
-    var head_p := _lp_panel(Color(0.1, 0.5, 0.85))
-    var hh := HBoxContainer.new()
-    hh.add_theme_constant_override("separation", 10)
-    hh.add_child(_lp_cell("#", 50, Color(1, 1, 1), 20))
-    hh.add_child(_lp_cell("", 56, Color(1, 1, 1), 20))
-    hh.add_child(_lp_cell("Team", 0, Color(1, 1, 1), 20))
-    hh.add_child(_lp_cell("Rating", 110, Color(1, 1, 1), 20, true))
-    hh.add_child(_lp_cell("Best batter", 300, Color(1, 1, 1), 20))
-    hh.add_child(_lp_cell("Best bowler", 300, Color(1, 1, 1), 20))
-    head_p.add_child(hh)
-    box.add_child(head_p)
-    var list := VBoxContainer.new()
-    list.add_theme_constant_override("separation", 4)
-    list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    box.add_child(list)
-    for i in Data.TEAMS.size():
-        var t: Dictionary = Data.TEAMS[i]
-        var card := Button.new()
-        card.toggle_mode = true
-        card.button_group = card_group
-        card.custom_minimum_size = Vector2(0, 62)
-        card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-        card.toggled.connect(_on_card_toggled.bind(i))
-        var sq: Array = Data.squads[t["id"]]
-        var ordr: Array = Data.auto_order(sq)
-        var bowlers: Array = Data.bowlers_of(sq)
-        bowlers.sort_custom(func(a, b): return float(a["bowl"]) > float(b["bowl"]))
-        var r := HBoxContainer.new()
-        r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-        r.offset_left = 12
-        r.offset_right = -12
-        r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        r.add_theme_constant_override("separation", 10)
-        var c1 := _lp_cell(str(i + 1), 50, Color(0.8, 0.9, 1.0), 26)
-        var tr := TextureRect.new()
-        tr.texture = Assets.logo(String(t["id"]))
-        tr.custom_minimum_size = Vector2(56, 56)
-        tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-        tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-        tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-        var c3 := _lp_cell(String(t["name"]), 0, Color(1, 1, 1), 30)
-        var c4 := _lp_cell(str(int(t["rating"])), 110, Color(1, 0.85, 0.3), 28, true)
-        var c5 := _lp_cell(String(ordr[0]["name"]), 300, Color(0.75, 0.78, 0.85), 20)
-        var c6 := _lp_cell(String(bowlers[0]["name"]), 300, Color(0.75, 0.78, 0.85), 20)
-        for c in [c1, tr, c3, c4, c5, c6]:
-            c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-            if c is Label:
-                (c as Label).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-            r.add_child(c)
-        card.add_child(r)
-        list.add_child(card)
-        team_cards.append(card)
-    var row := UI.hbox(box)
-    row.add_child(UI.button("Back", _on_team_back, 200.0))
-    btn_team_next = UI.button("Select", _on_team_next, 300.0)
-    row.add_child(btn_team_next)
+    team_view = _screen("teams")
 
 
 func _refresh_team_select() -> void:
-    if team_step == 0:
-        lbl_team_title.text = "Choose your team"
-    else:
-        lbl_team_title.text = "Choose your opponent"
     picked_team = -1
-    for i in team_cards.size():
-        var c: Button = team_cards[i]
-        c.set_pressed_no_signal(false)
-        c.disabled = (team_step == 1 and i == int(cfg["user_team"]))
-    btn_team_next.disabled = true
+    _draw_teams()
 
 
-func _on_card_toggled(on: bool, i: int) -> void:
-    if on:
-        picked_team = i
-        btn_team_next.disabled = false
+func _best(t: Dictionary) -> Array:
+    var sq: Array = Data.squads[t["id"]]
+    var bowlers: Array = Data.bowlers_of(sq)
+    bowlers.sort_custom(func(a, b): return float(a["bowl"]) > float(b["bowl"]))
+    return [String(Data.auto_order(sq)[0]["name"]), String(bowlers[0]["name"])]
+
+
+func _draw_teams() -> void:
+    var g = team_view
+    g.clear()
+    g.header("CHOOSE YOUR TEAM" if team_step == 0 else "CHOOSE YOUR OPPONENT", _on_team_back)
+    for i in Data.TEAMS.size():
+        var t: Dictionary = Data.TEAMS[i]
+        var y: float = 108.0 + 82.0 * i
+        var mine: bool = team_step == 1 and i == int(cfg["user_team"])
+        var b: Button = g.button(Rect2(32, y, 800, 74), "", func(): _pick_team.call_deferred(i), picked_team == i)
+        b.disabled = mine
+        _logo_at(g, String(t["id"]), Rect2(52, y + 11, 52, 52))
+        g.label(Rect2(124, y, 420, 74), String(t["name"]).to_upper(), 24, Gui.DIM if mine else Color.WHITE)
+        g.panel(Rect2(552, y + 30, 14, 14), t["c1"], 3, Gui.EDGE)
+        g.panel(Rect2(570, y + 30, 14, 14), t["c2"], 3, Gui.EDGE)
+        if mine:
+            g.label(Rect2(600, y, 130, 74), "YOUR TEAM", 13, Gui.ORANGE, 2)
+        g.label(Rect2(740, y, 70, 74), str(int(t["rating"])), 30, Color.WHITE if picked_team == i else Gui.ORANGE, 2)
+    g.panel(Rect2(856, 108, 392, 488), Gui.PANEL, 16, Gui.ORANGE if picked_team >= 0 else Gui.EDGE)
+    if picked_team >= 0:
+        var t2: Dictionary = Data.TEAMS[picked_team]
+        var best: Array = _best(t2)
+        _logo_at(g, String(t2["id"]), Rect2(977, 134, 150, 150))
+        g.label(Rect2(856, 298, 392, 44), String(t2["name"]).to_upper(), 34, Color.WHITE, 1)
+        g.label(Rect2(856, 342, 392, 24), "TEAM RATING %d" % int(t2["rating"]), 14, Gui.ORANGE, 1)
+        for k in 2:
+            var y2: float = 396.0 + 92.0 * k
+            g.panel(Rect2(880, y2, 344, 80), Gui.ROW, 10)
+            g.label(Rect2(898, y2 + 10, 310, 22), ["BEST BATTER", "BEST BOWLER"][k], 12, Gui.DIM)
+            g.label(Rect2(898, y2 + 36, 310, 32), best[k], 22)
+    else:
+        g.icon(Rect2(992, 220, 120, 120), "ic_team", Gui.ORANGE)
+        g.label(Rect2(856, 372, 392, 30), "TAP A TEAM", 20, Gui.DIM, 1)
+    var go: Button = g.button(Rect2(856, 612, 392, 76), "SELECT", _on_team_next, picked_team >= 0, 22)
+    go.disabled = picked_team < 0
+    if picked_team < 0:
+        go.add_theme_color_override("font_disabled_color", Gui.DIM)
+
+
+func _pick_team(i: int) -> void:
+    picked_team = i
+    _draw_teams()
 
 
 func _on_team_back() -> void:
@@ -247,39 +200,19 @@ func _on_team_next() -> void:
     if team_step == 0:
         cfg["user_team"] = picked_team
         team_step = 1
-        _refresh_team_select()
+        _refresh_team_select.call_deferred()
     else:
         cfg["opp_team"] = picked_team
         var tid: String = Data.TEAMS[int(cfg["user_team"])]["id"]
         user_order = Data.auto_order(Data.squads[tid])
-        _refresh_lineup()
+        _refresh_lineup.call_deferred()
         show_panel("lineup")
 
 
 # ------------------------------------------------------------------ line-up
 
 func _build_lineup() -> void:
-    var d: Dictionary = UI.make_panel(self, 1500.0, true)
-    panels["lineup"] = d["panel"]
-    var box: VBoxContainer = d["box"]
-    box.add_theme_constant_override("separation", 4)
-    box.add_child(UI.label("Playing XI and batting order", 30, UI.ACCENT))
-    box.add_child(UI.label("Use Up / Down to change the batting order. Green = openers.", 16, Color(0.75, 0.78, 0.85)))
-    var scroll := ScrollContainer.new()
-    scroll.custom_minimum_size = Vector2(0, 120)
-    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    box.add_child(scroll)
-    lineup_box = VBoxContainer.new()
-    lineup_box.add_theme_constant_override("separation", 2)
-    lineup_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    scroll.add_child(lineup_box)
-    lbl_lineup_msg = UI.wrap_label("", 18, 1300.0)
-    box.add_child(lbl_lineup_msg)
-    var row := UI.hbox(box)
-    row.add_child(UI.button("Back", _on_lineup_back, 160.0, 46.0))
-    row.add_child(UI.button("Auto setup", _on_auto_order, 240.0, 46.0))
-    row.add_child(UI.button("Reset names/looks", _on_reset_team, 300.0, 46.0))
-    row.add_child(UI.button("Next", _on_lineup_next, 240.0, 46.0))
+    lineup_view = _screen("lineup")
 
 
 func _role_text(p: Dictionary) -> String:
@@ -295,95 +228,42 @@ func _role_text(p: Dictionary) -> String:
     return "Spinner"
 
 
-func _lp_cell(text: String, w: float, col: Color, size: int = 21, right: bool = false) -> Label:
-    var l := UI.label(text, size, col)
-    if w > 0.0:
-        l.custom_minimum_size = Vector2(w, 0)
-    else:
-        l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    l.clip_text = true
-    if right:
-        l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-    return l
-
-
-func _lp_panel(col: Color) -> PanelContainer:
-    var p := PanelContainer.new()
-    var s := StyleBoxFlat.new()
-    s.bg_color = col
-    s.content_margin_left = 12
-    s.content_margin_right = 8
-    s.content_margin_top = 0
-    s.content_margin_bottom = 0
-    p.add_theme_stylebox_override("panel", s)
-    return p
-
-
 func _refresh_lineup() -> void:
-    for c in lineup_box.get_children():
-        c.queue_free()
-    var white := Color(1, 1, 1)
-    var ink := Color(0.08, 0.08, 0.16)
-    var head := _lp_panel(Color(0.1, 0.5, 0.85))
-    var hh := HBoxContainer.new()
-    hh.add_theme_constant_override("separation", 6)
-    hh.add_child(_lp_cell("%s Innings (batting order)" % Data.TEAMS[int(cfg["user_team"])]["name"], 0, white, 20))
-    hh.add_child(_lp_cell("Bat", 70, white, 18, true))
-    hh.add_child(_lp_cell("Bowl", 70, white, 18, true))
-    hh.add_child(_lp_cell("Bowling type", 200, white, 18))
-    hh.add_child(_lp_cell("", 270, white, 18))
-    head.add_child(hh)
-    lineup_box.add_child(head)
+    var g = lineup_view
+    g.clear()
+    var tid: int = int(cfg["user_team"])
+    g.header("PLAYING XI", func(): _on_lineup_back())
+    _logo_at(g, String(Data.TEAMS[tid]["id"]), Rect2(1196, 34, 52, 52))
+    g.label(Rect2(700, 32, 484, 56), String(Data.TEAMS[tid]["name"]).to_upper(), 20, Gui.DIM, 2)
+    g.panel(Rect2(32, 100, 1216, 524))
+    for c in [[52, 60, "#"], [100, 330, "BATTING ORDER"], [556, 60, "BAT"], [636, 60, "BOWL"], [724, 200, "BOWLING TYPE"]]:
+        g.label(Rect2(c[0], 106, c[1], 28), c[2], 12, Gui.ORANGE)
     for i in user_order.size():
         var p: Dictionary = user_order[i]
-        var top2: bool = i < 2
-        var bg := Color(0.05, 0.55, 0.3) if top2 else Color(0.97, 0.97, 0.98)
-        var fg: Color = white if top2 else ink
-        var sub: Color = Color(0.85, 1, 0.9) if top2 else Color(0.4, 0.42, 0.5)
-        var pn := _lp_panel(bg)
-        var r := HBoxContainer.new()
-        r.add_theme_constant_override("separation", 6)
-        var nm: String = "%d  %s" % [i + 1, String(p["name"])]
-        if p["captain"]:
-            nm += " (c)"
+        var y: float = 136.0 + 44.0 * i
+        g.panel(Rect2(40, y, 1200, 41), Gui.ROW, 8, Gui.ORANGE if i < 2 else Gui.EDGE)
+        g.label(Rect2(52, y, 40, 41), str(i + 1), 16, Gui.ORANGE if i < 2 else Gui.DIM)
+        var nm: String = String(p["name"])
+        g.label(Rect2(100, y, 340, 41), nm, 18)
+        var tag: String = "CAPTAIN" if p["captain"] else ""
         if String(p["role"]) == "wk":
-            nm += " †"
-        r.add_child(_lp_cell(nm, 0, fg, 20))
-        r.add_child(_lp_cell(str(int(p["bat"])), 70, fg, 20, true))
-        var bowl_txt: String = str(int(p["bowl"])) if String(p["btype"]) != "" else "-"
-        r.add_child(_lp_cell(bowl_txt, 70, fg, 20, true))
+            tag += ("  ·  " if tag != "" else "") + "KEEPER"
+        g.label(Rect2(340, y, 200, 41), tag, 11, Gui.ORANGE, 2)
         var bt: String = String(p["btype"])
-        var bl: String = "-"
-        if bt != "":
-            bl = String(Data.BOWL_TYPES[bt]["label"])
-        r.add_child(_lp_cell(bl, 200, sub, 17))
-        var up := UI.button("Up", _on_move.bind(i, -1), 80.0, 32.0)
+        g.label(Rect2(556, y, 60, 41), str(int(p["bat"])), 18)
+        g.label(Rect2(636, y, 60, 41), str(int(p["bowl"])) if bt != "" else "-", 18)
+        g.label(Rect2(724, y, 250, 41), String(Data.BOWL_TYPES[bt]["label"]) if bt != "" else "-", 14, Gui.DIM, 0, false)
+        var up: Button = g.button(Rect2(984, y + 2, 76, 37), "UP", func(): _on_move.call_deferred(i, -1), false, 13)
         up.disabled = i == 0
-        r.add_child(up)
-        r.add_child(UI.button("Edit", _on_edit.bind(i), 90.0, 32.0))
-        var dn := UI.button("Down", _on_move.bind(i, 1), 90.0, 32.0)
+        var dn: Button = g.button(Rect2(1064, y + 2, 82, 37), "DOWN", func(): _on_move.call_deferred(i, 1), false, 13)
         dn.disabled = i == user_order.size() - 1
-        r.add_child(dn)
-        pn.add_child(r)
-        lineup_box.add_child(pn)
-        for ch in r.get_children():
-            if ch is Button:
-                _compact_button(ch as Button)
-
-
-func _compact_button(b: Button) -> void:
-    b.add_theme_font_size_override("font_size", 18)
-    for sn in ["normal", "hover", "pressed", "disabled", "focus"]:
-        var sb: StyleBox = b.get_theme_stylebox(sn, "Button").duplicate()
-        sb.content_margin_top = 1
-        sb.content_margin_bottom = 1
-        b.add_theme_stylebox_override(sn, sb)
-
-
-func _cell(text: String, w: float) -> Label:
-    var l := UI.label(text, 21)
-    l.custom_minimum_size = Vector2(w, 0)
-    return l
+        for x in [up, dn]:
+            x.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.25))
+        g.button(Rect2(1150, y + 2, 84, 37), "EDIT", _on_edit.bind(i), false, 13)
+    g.label(Rect2(32, 626, 500, 20), lineup_msg, 13, Gui.DIM, 0, false)
+    g.button(Rect2(32, 648, 220, 56), "AUTO SETUP", func(): _on_auto_order.call_deferred(), false, 16)
+    g.button(Rect2(268, 648, 300, 56), "RESET NAMES / LOOKS", func(): _on_reset_team.call_deferred(), false, 16)
+    g.button(Rect2(1008, 640, 240, 64), "NEXT", _on_lineup_next, true, 22)
 
 
 func _on_move(i: int, d: int) -> void:
@@ -416,79 +296,165 @@ const BT_NAMES := ["Does not bowl", "Right-arm fast", "Right-arm fast-medium", "
 var ed_info: Label
 var ed_msg: Label
 var ed_preview: Control = null
+var ed_btns: Dictionary = {}
+
+
+## The drop-downs and ticks below hold the choices; they are not shown. The buttons on screen set them.
+func _hidden(c: Control) -> Control:
+    c.visible = false
+    add_child(c)
+    return c
 
 
 func _build_editor() -> void:
-    var d: Dictionary = UI.make_panel(self, 1000.0, true)
-    panels["editor"] = d["panel"]
-    var box: VBoxContainer = d["box"]
-    box.add_child(UI.label("Edit player", 34, UI.ACCENT))
-    var scroll := ScrollContainer.new()
-    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-    box.add_child(scroll)
-    var h := UI.hbox(scroll, 24)
-    h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    var left := VBoxContainer.new()
-    left.add_theme_constant_override("separation", 10)
-    h.add_child(left)
-    ed_name = LineEdit.new()
-    ed_name.custom_minimum_size = Vector2(420, 52)
-    ed_name.max_length = 22
-    UI.row(left, "Name", ed_name, 120.0)
-    var lr := HBoxContainer.new()
-    lr.add_theme_constant_override("separation", 10)
-    lr.add_child(UI.button("< Prev", _on_look.bind(-1), 140.0, 52.0))
-    lr.add_child(UI.button("Next >", _on_look.bind(1), 140.0, 52.0))
-    UI.row(left, "Look", lr, 120.0)
-    ed_info = UI.wrap_label("", 20, 560.0)
-    left.add_child(ed_info)
-    ed_left = OptionButton.new()
+    var g = _screen("editor")
+    ed_left = _hidden(OptionButton.new())
     ed_left.add_item("Right-handed")
     ed_left.add_item("Left-handed")
-    UI.row(left, "Batting", ed_left, 120.0)
-    ed_left.item_selected.connect(_on_hand_changed)
-    ed_keeper = CheckButton.new()
-    ed_keeper.text = "Wicketkeeper (cannot bowl)"
-    ed_keeper.toggled.connect(_on_keeper_toggled)
-    left.add_child(ed_keeper)
-    ed_captain = CheckButton.new()
-    ed_captain.text = "Captain"
-    left.add_child(ed_captain)
-    ed_btype = OptionButton.new()
+    ed_btype = _hidden(OptionButton.new())
     for n in BT_NAMES:
         ed_btype.add_item(n)
-    UI.row(left, "Bowling", ed_btype, 120.0)
-    ed_msg = UI.wrap_label("", 20, 560.0)
-    left.add_child(ed_msg)
+    ed_keeper = _hidden(CheckButton.new())
+    ed_keeper.toggled.connect(_on_keeper_toggled)
+    ed_captain = _hidden(CheckButton.new())
+    g.header("EDIT PLAYER", _on_edit_cancel)
+    g.panel(Rect2(32, 108, 340, 488))
     var ps = load("res://preview.gd")
     if ps != null and (ps as GDScript).can_instantiate():
         ed_preview = ps.new()
-        h.add_child(ed_preview)
-    var row := UI.hbox(box)
-    row.add_child(UI.button("Cancel", _on_edit_cancel, 200.0))
-    row.add_child(UI.button("Save", _on_edit_save, 240.0))
+        g.stage.add_child(ed_preview)
+        ed_preview.position = Vector2(52, 120)
+        ed_preview.size = Vector2(300, 400)
+    g.button(Rect2(48, 528, 148, 52), "‹ LOOK", _on_look.bind(-1), false, 15)
+    g.button(Rect2(208, 528, 148, 52), "LOOK ›", _on_look.bind(1), false, 15)
+    ed_info = g.label(Rect2(32, 604, 340, 48), "", 13, Gui.DIM, 1, false)
+    g.panel(Rect2(392, 108, 856, 488))
+    for k in 2:
+        ed_btns["tab%d" % k] = g.button(Rect2(392 + 216 * k, 620, 208, 68), ["DETAILS", "APPEARANCE"][k], _show_tab.bind(k), false, 16)
+    var mark: int = g.stage.get_child_count()
+    g.label(Rect2(416, 122, 200, 22), "NAME", 13, Gui.ORANGE)
+    ed_name = LineEdit.new()
+    ed_name.max_length = 22
+    ed_name.add_theme_font_size_override("font_size", 24)
+    ed_name.add_theme_stylebox_override("normal", Gui.box(Gui.ROW, 10))
+    ed_name.add_theme_stylebox_override("focus", Gui.box(Color(0, 0, 0, 0), 10, Gui.ORANGE, 2))
+    g.stage.add_child(ed_name)
+    ed_name.position = Vector2(416, 148)
+    ed_name.size = Vector2(440, 52)
+    g.label(Rect2(416, 214, 200, 22), "BATTING", 13, Gui.ORANGE)
+    for k in 2:
+        ed_btns["hand%d" % k] = g.button(Rect2(416 + 208 * k, 240, 198, 50), ["RIGHT HAND", "LEFT HAND"][k], func():
+            ed_left.select(k)
+            _on_hand_changed(k)
+            _sync_editor(), false, 15)
+    g.label(Rect2(848, 214, 200, 22), "ROLE", 13, Gui.ORANGE)
+    ed_btns["keeper"] = g.button(Rect2(848, 240, 184, 50), "WICKETKEEPER", func():
+        ed_keeper.button_pressed = not ed_keeper.button_pressed
+        _sync_editor(), false, 15)
+    ed_btns["captain"] = g.button(Rect2(1042, 240, 184, 50), "CAPTAIN", func():
+        ed_captain.button_pressed = not ed_captain.button_pressed
+        _sync_editor(), false, 15)
+    g.label(Rect2(416, 306, 300, 22), "BOWLING", 13, Gui.ORANGE)
+    for k in BT_NAMES.size():
+        ed_btns["bt%d" % k] = g.button(Rect2(416 + 272 * (k % 3), 332 + 62 * (k / 3), 262, 52), String(BT_NAMES[k]).to_upper(), func():
+            ed_btype.select(k)
+            _sync_editor(), false, 13)
+    g.label(Rect2(416, 528, 810, 22), "A wicketkeeper cannot bowl.", 13, Gui.DIM, 0, false)
+    ed_tabs = [g.stage.get_children().slice(mark), []]
+    mark = g.stage.get_child_count()
+    g.label(Rect2(416, 128, 300, 22), "HEIGHT", 13, Gui.ORANGE)
+    g.button(Rect2(416, 154, 90, 56), "−", _on_height.bind(-0.02), false, 26)
+    ed_height_lbl = g.label(Rect2(516, 154, 180, 56), "", 24, Color.WHITE, 1)
+    g.button(Rect2(706, 154, 90, 56), "+", _on_height.bind(0.02), false, 26)
+    g.label(Rect2(416, 240, 300, 22), "BODY SHAPE", 13, Gui.ORANGE)
+    for k in SHAPES.size():
+        ed_btns["shape%d" % k] = g.button(Rect2(416 + 272 * k, 266, 262, 56), String(SHAPES[k]).to_upper(), _on_shape.bind(String(SHAPES[k])), false, 15)
+    g.label(Rect2(416, 352, 300, 22), "SKIN", 13, Gui.ORANGE)
+    for k in SWATCHES.size():
+        var sw: Button = g.button(Rect2(416 + 136 * k, 378, 120, 62), "", _on_skin.bind(k), false, 15)
+        ed_btns["skin%d" % k] = sw
+    g.button(Rect2(416, 476, 300, 52), "USE THE PRESET LOOK", _on_look_preset, false, 14)
+    g.label(Rect2(736, 476, 490, 52), "Face, hair and ear choices need new 3D parts, so they are not here yet.", 13, Gui.DIM, 0, false)
+    ed_tabs[1] = g.stage.get_children().slice(mark)
+    ed_msg = g.label(Rect2(416, 556, 810, 28), "", 15, Gui.ORANGE)
+    g.button(Rect2(838, 620, 160, 68), "CANCEL", _on_edit_cancel, false, 18)
+    g.button(Rect2(1008, 620, 240, 68), "SAVE", _on_edit_save, true, 22)
+
+
+func _show_tab(t: int) -> void:
+    for k in 2:
+        for c in ed_tabs[k]:
+            (c as Control).visible = k == t
+        _lit(ed_btns["tab%d" % k], k == t)
+
+
+## The look as it will be saved, with the preset's values where nothing was chosen.
+func _shown_look() -> Dictionary:
+    var c: Dictionary = Assets.char_info[ed_char] if ed_char < Assets.char_info.size() else {}
+    return {
+        "shape": ed_look["shape"] if ed_look["shape"] != "" else String(c.get("build", "medium")),
+        "height": ed_look["height"] if ed_look["height"] > 0.0 else float(c.get("height", 1.75)),
+        "skin": ed_look["skin"] if ed_look["skin"] >= 0 else int(c.get("skinTone", 3)),
+    }
+
+
+func _on_height(d: float) -> void:
+    ed_look["height"] = clampf(float(_shown_look()["height"]) + d, 1.62, 1.98)
+    _refresh_look()
+
+
+func _on_shape(v: String) -> void:
+    ed_look["shape"] = v
+    _refresh_look()
+
+
+func _on_skin(v: int) -> void:
+    ed_look["skin"] = v
+    _refresh_look()
+
+
+func _on_look_preset() -> void:
+    ed_look = {"shape": "", "height": 0.0, "skin": -1}
+    _refresh_look()
+
+
+func _lit(b: Button, on: bool) -> void:
+    var fill := Gui.box(Gui.ORANGE if on else Gui.ROW, 12, Color(1, 1, 1, 0.75) if on else Gui.EDGE, 2 if on else 1)
+    for k in ["normal", "hover", "disabled"]:
+        b.add_theme_stylebox_override(k, fill)
+
+
+func _sync_editor() -> void:
+    for k in 2:
+        _lit(ed_btns["hand%d" % k], ed_left.selected == k)
+    _lit(ed_btns["keeper"], ed_keeper.button_pressed)
+    _lit(ed_btns["captain"], ed_captain.button_pressed)
+    for k in BT_NAMES.size():
+        var b: Button = ed_btns["bt%d" % k]
+        _lit(b, ed_btype.selected == k)
+        b.disabled = ed_keeper.button_pressed and k > 0
+        b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.3) if k > 0 else Color.WHITE)
 
 
 func _on_edit(i: int) -> void:
     ed_player = user_order[i]
     ed_char = int(ed_player["char"])
+    ed_look = Data.look_of(ed_player)
     ed_name.text = String(ed_player["name"])
     ed_left.select(1 if bool(ed_player["left"]) else 0)
     ed_msg.text = ""
     ed_keeper.set_pressed_no_signal(String(ed_player["role"]) == "wk")
     ed_captain.set_pressed_no_signal(bool(ed_player["captain"]))
     ed_btype.select(maxi(BT_KEYS.find(String(ed_player["btype"])), 0))
-    ed_btype.disabled = ed_keeper.button_pressed
+    _sync_editor()
     show_panel("editor")
+    _show_tab(0)
     _refresh_look()
 
 
 func _on_keeper_toggled(on: bool) -> void:
     if on:
         ed_btype.select(0)
-    ed_btype.disabled = on
 
 
 func _on_hand_changed(_i: int) -> void:
@@ -501,14 +467,19 @@ func _on_look(d: int) -> void:
 
 
 func _refresh_look() -> void:
-    var info := "Look %d of 50" % (ed_char + 1)
-    if ed_char < Assets.char_info.size():
-        var c: Dictionary = Assets.char_info[ed_char]
-        info += "\n%s build, %s skin, %.2f m tall" % [str(c.get("build", "")).capitalize(), str(c.get("skinToneName", "")), float(c.get("height", 1.75))]
-    ed_info.text = info
+    var look: Dictionary = _shown_look()
+    ed_info.text = "Look %d of 50\n%s build, %.2f m tall" % [ed_char + 1, String(look["shape"]).capitalize(), float(look["height"])]
+    ed_height_lbl.text = "%.2f m" % float(look["height"])
+    for k in SHAPES.size():
+        _lit(ed_btns["shape%d" % k], look["shape"] == SHAPES[k])
+    for k in SWATCHES.size():
+        var on: bool = int(look["skin"]) == k
+        var fill := Gui.box(SWATCHES[k], 12, Gui.ORANGE if on else Gui.EDGE, 5 if on else 1)
+        for st_name in ["normal", "hover", "pressed"]:
+            (ed_btns["skin%d" % k] as Button).add_theme_stylebox_override(st_name, fill)
     if ed_preview != null:
         var t: Dictionary = Data.TEAMS[int(cfg["user_team"])]
-        ed_preview.show_player(ed_char, t["c1"], t["c2"], ed_left.selected == 1)
+        ed_preview.show_player(ed_char, t["c1"], t["c2"], ed_left.selected == 1, look)
 
 
 func _on_edit_cancel() -> void:
@@ -545,6 +516,8 @@ func _on_edit_save() -> void:
     ed_player["role"] = _derive_role(ed_player, is_keeper)
     ed_player["name"] = nm
     ed_player["char"] = ed_char
+    for key in ["shape", "height", "skin"]:
+        ed_player[key] = ed_look[key]
     ed_player["left"] = ed_left.selected == 1
     for q in squad:
         if String(q["role"]) != "wk":
@@ -576,59 +549,60 @@ func _on_reset_team() -> void:
 
 # ------------------------------------------------------------------ match setup
 
+func _choice(count: int, selected: int) -> OptionButton:
+    var o := OptionButton.new()
+    for i in count:
+        o.add_item(str(i))
+    o.select(clampi(selected, 0, count - 1))
+    _hidden(o)
+    return o
+
+
 func _build_setup() -> void:
-    var d: Dictionary = UI.make_panel(self, 1000.0, true)
-    panels["setup"] = d["panel"]
-    var box: VBoxContainer = d["box"]
-    lbl_setup_title = UI.label("Match setup", 34, UI.ACCENT)
-    box.add_child(lbl_setup_title)
-    opt_overs = OptionButton.new()
-    for o in Data.OVER_CHOICES:
-        opt_overs.add_item("%d overs" % int(o))
-    opt_overs.select(clampi(Settings.overs_i, 0, Data.OVER_CHOICES.size() - 1))
-    UI.row(box, "Match length", opt_overs)
-    opt_pitch = OptionButton.new()
-    for p in Data.PITCHES:
-        opt_pitch.add_item(String(p["name"]))
-    opt_pitch.select(clampi(Settings.pitch_i, 0, Data.PITCHES.size() - 1))
-    opt_pitch.item_selected.connect(_on_desc_change)
-    UI.row(box, "Pitch", opt_pitch)
-    lbl_pitch_desc = UI.wrap_label("", 19, 940.0)
-    box.add_child(lbl_pitch_desc)
-    opt_weather = OptionButton.new()
-    for w in Data.WEATHERS:
-        opt_weather.add_item(String(w["name"]))
-    opt_weather.select(clampi(Settings.weather_i, 0, Data.WEATHERS.size() - 1))
-    opt_weather.item_selected.connect(_on_desc_change)
-    UI.row(box, "Weather", opt_weather)
-    lbl_weather_desc = UI.wrap_label("", 19, 940.0)
-    box.add_child(lbl_weather_desc)
-    opt_moon = OptionButton.new()
-    for m in Data.MOON_PHASES:
-        opt_moon.add_item(String(m))
-    opt_moon.select(1)
-    var mr := HBoxContainer.new()
-    mr.add_theme_constant_override("separation", 12)
-    var ml := UI.label("Moon", 22)
-    ml.custom_minimum_size = Vector2(240, 0)
-    mr.add_child(ml)
-    mr.add_child(opt_moon)
-    box.add_child(mr)
-    moon_row = mr
-    var row := UI.hbox(box)
-    row.add_child(UI.button("Back", _on_setup_back, 180.0))
-    row.add_child(UI.button("Go to the toss", _on_go_toss, 340.0, 64.0))
-    UI.scrollify(box, 1, 1)
-    _update_desc()
+    setup_view = _screen("setup")
+    opt_overs = _choice(Data.OVER_CHOICES.size(), Settings.overs_i)
+    opt_pitch = _choice(Data.PITCHES.size(), Settings.pitch_i)
+    opt_weather = _choice(Data.WEATHERS.size(), Settings.weather_i)
+    opt_moon = _choice(Data.MOON_PHASES.size(), 1)
 
 
 func _refresh_setup() -> void:
-    _update_desc()
+    _draw_setup()
 
 
-func _update_desc() -> void:
+func _set_choice(o: OptionButton, i: int) -> void:
+    o.select(i)
+    _draw_setup.call_deferred()
+
+
+func _options(g, opt: OptionButton, names: Array, y: float, x: float = 56.0, width: float = 1168.0, h: float = 56.0) -> void:
+    var w: float = (width - 10.0 * (names.size() - 1)) / names.size()
+    for i in names.size():
+        g.button(Rect2(x + i * (w + 10.0), y, w, h), String(names[i]).to_upper(), func(): _set_choice(opt, i), opt.selected == i, 16)
+
+
+func _draw_setup() -> void:
+    var g = setup_view
+    g.clear()
+    g.header("MATCH SETUP", _on_setup_back)
+    if cfg.has("user_team") and cfg.has("opp_team"):
+        g.label(Rect2(700, 32, 548, 56), "%s  v  %s" % [String(Data.TEAMS[int(cfg["user_team"])]["name"]).to_upper(), String(Data.TEAMS[int(cfg["opp_team"])]["name"]).to_upper()], 20, Gui.DIM, 2)
+    g.panel(Rect2(32, 104, 1216, 100))
+    g.label(Rect2(56, 112, 300, 22), "MATCH LENGTH", 13, Gui.ORANGE)
+    _options(g, opt_overs, Data.OVER_CHOICES.map(func(o): return "%d overs" % int(o)), 138.0)
     var p: Dictionary = Data.PITCHES[opt_pitch.selected]
-    lbl_pitch_desc.text = "%s\n%s" % [p["desc"], Data.pitch_rating_text(p)]
+    g.panel(Rect2(32, 216, 1216, 188))
+    g.label(Rect2(56, 224, 300, 22), "PITCH", 13, Gui.ORANGE)
+    _options(g, opt_pitch, Data.PITCHES.map(func(x): return x["name"]), 250.0)
+    g.label(Rect2(56, 318, 1168, 24), p["desc"], 16, Gui.DIM, 0, false)
+    var stats: Array = [["PACE", "pace"], ["BOUNCE", "bounce"], ["SEAM", "seam"], ["SPIN", "turn"]]
+    for i in stats.size():
+        var x: float = 56.0 + 296.0 * i
+        var v: float = float(p[stats[i][1]])
+        g.label(Rect2(x, 352, 160, 20), stats[i][0], 12, Gui.DIM)
+        g.label(Rect2(x + 180, 352, 90, 20), "%d%%" % int(roundf(v * 100.0)), 14, Color.WHITE, 2)
+        g.panel(Rect2(x, 380, 270, 8), Color(1, 1, 1, 0.14), 4, Color(0, 0, 0, 0))
+        g.panel(Rect2(x, 380, maxf(8.0, 270.0 * minf(v / 1.25, 1.0)), 8), Gui.ORANGE, 4, Color(0, 0, 0, 0))
     var w: Dictionary = Data.WEATHERS[opt_weather.selected]
     var wt := ""
     if w["id"] == "sunny":
@@ -639,8 +613,14 @@ func _update_desc() -> void:
         wt = "Rain and clouds. Wet outfield is slower, ball swings and skids."
     else:
         wt = "Floodlights are on, with a moon in the sky. Dew can make the ball skid later."
-    lbl_weather_desc.text = wt
-    moon_row.visible = bool(w["night"])
+    g.panel(Rect2(32, 416, 1216, 188))
+    g.label(Rect2(56, 424, 300, 22), "WEATHER", 13, Gui.ORANGE)
+    _options(g, opt_weather, Data.WEATHERS.map(func(x): return x["name"]), 450.0)
+    g.label(Rect2(56, 514, 1168, 24), wt, 16, Gui.DIM, 0, false)
+    if bool(w["night"]):
+        g.label(Rect2(56, 546, 100, 46), "MOON", 13, Gui.ORANGE)
+        _options(g, opt_moon, Data.MOON_PHASES, 546.0, 160.0, 620.0, 46.0)
+    g.button(Rect2(928, 624, 320, 72), "GO TO THE TOSS", _on_go_toss, true, 22)
 
 
 func _on_go_toss() -> void:
@@ -834,19 +814,16 @@ func _on_lineup_next() -> void:
     elif bowlers < 5:
         msg = "You need at least 5 players who can bowl (you have %d)." % bowlers
     if msg != "":
-        lbl_lineup_msg.text = msg
+        lineup_msg = msg
+        _refresh_lineup()
         return
-    lbl_lineup_msg.text = "Bowlers: %d (spinners: %d)" % [bowlers, spinners]
+    lineup_msg = ""
     _refresh_setup()
     show_panel("setup")
 
 
 func _on_setup_back() -> void:
     show_panel("lineup")
-
-
-func _on_desc_change(_i: int) -> void:
-    _update_desc()
 
 
 func _on_music(v: bool) -> void:

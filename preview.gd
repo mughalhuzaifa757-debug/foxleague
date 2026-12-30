@@ -33,13 +33,16 @@ func _ready() -> void:
     cam.current = true
 
 
-func show_player(char_index: int, c1: Color, c2: Color, left: bool) -> void:
+func show_player(char_index: int, c1: Color, c2: Color, left: bool, look: Dictionary = {}) -> void:
     if actor != null:
         actor.queue_free()
         actor = null
-    actor = Assets.make_actor(char_index, c1, c2, {"left_handed": left, "lod": "m"})
+    var opts: Dictionary = look.duplicate()
+    opts["left_handed"] = left
+    opts["lod"] = "m"
+    actor = Assets.make_actor(char_index, c1, c2, opts)
     vp.add_child(actor)
-    actor.rotation.y = 0.35
+    actor.face_dir(Vector3(sin(0.35), 0.0, cos(0.35)))
     if actor.has_method("play"):
         actor.play("general_idle", true, 1.0, 0.0, 0.0)
 

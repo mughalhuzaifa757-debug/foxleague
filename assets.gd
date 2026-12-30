@@ -193,7 +193,70 @@ func gear_node(file_name: String, c1: Color, c2: Color) -> Node3D:
     return holder
 
 
-## Create a character. opts: left_handed (bool), gear (Array of file names).
+## How far the surface moves along its normals for each body shape (metres). The skeleton is untouched.
+const SHAPE_OFFSET := {"slim": -0.009, "medium": 0.0, "heavy": 0.022}
+## Parts that keep their size whatever the build: head, hands and feet.
+const KEEP_BONES := ["Occipital", "Phalanx", "Metacarpal", "Capitate", "Talus", "Toe_"]
+var _shape_cache: Dictionary = {}
+
+
+## Makes a slimmer or heavier copy of the body mesh. Bones and weights are the same, so every animation still fits.
+func shape_body(root: Node, lod_name: String, shape: String) -> void:
+    var off: float = float(SHAPE_OFFSET.get(shape, 0.0))
+    if off == 0.0:
+        return
+    var list: Array = []
+    all_meshes(root, list)
+    var n: int = 0
+    for mi in list:
+        var key: String = "%s:%s:%d" % [lod_name, shape, n]
+        n += 1
+        if not _shape_cache.has(key):
+            _shape_cache[key] = _offset_mesh(mi as MeshInstance3D, off)
+        (mi as MeshInstance3D).mesh = _shape_cache[key]
+
+
+func _offset_mesh(mi: MeshInstance3D, off: float) -> ArrayMesh:
+    var src: ArrayMesh = mi.mesh as ArrayMesh
+    var keep := {}
+    if mi.skin != null:
+        for i in mi.skin.get_bind_count():
+            var bn: String = String(mi.skin.get_bind_name(i))
+            if bn == "":
+                var skel := mi.get_node_or_null(mi.skeleton) as Skeleton3D
+                if skel != null:
+                    bn = skel.get_bone_name(mi.skin.get_bind_bone(i))
+            for k in KEEP_BONES:
+                if bn.contains(k):
+                    keep[i] = true
+    var out := ArrayMesh.new()
+    for s in src.get_surface_count():
+        var a: Array = src.surface_get_arrays(s)
+        var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+        var nor: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+        var bones = a[Mesh.ARRAY_BONES]
+        var w = a[Mesh.ARRAY_WEIGHTS]
+        var per: int = bones.size() / v.size() if bones != null else 0
+        # vertices split along seams move together, so no cracks open up
+        var sum := {}
+        for i in v.size():
+            sum[v[i]] = (sum.get(v[i], Vector3.ZERO) as Vector3) + nor[i]
+        for i in v.size():
+            var held: float = 0.0
+            for j in per:
+                if keep.has(int(bones[i * per + j])):
+                    held += float(w[i * per + j])
+            v[i] += (sum[v[i]] as Vector3).normalized() * off * clampf(1.0 - held, 0.0, 1.0)
+        a[Mesh.ARRAY_VERTEX] = v
+        var flags: int = src.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
+        out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, flags)
+        out.surface_set_material(s, src.surface_get_material(s))
+        out.surface_set_name(s, src.surface_get_name(s))
+    return out
+
+
+## Create a character. opts: left_handed (bool), gear (Array of file names),
+## shape ("slim", "medium", "heavy"), height (metres), skin (0..5); empty values use the chosen look.
 func make_actor(char_index: int, c1: Color, c2: Color, opts: Dictionary = {}) -> Node3D:
     var actor = ActorScript.new()
     if not ok:
@@ -211,14 +274,22 @@ func make_actor(char_index: int, c1: Color, c2: Color, opts: Dictionary = {}) ->
         note("Could not build " + fn)
         actor.build_fallback(c1)
         return actor
-    tint(scene, c1, c2, true)
-    var ch: float = float(char_info[ci].get("height", 1.75))
+    var ch: float = float(opts.get("height", 0.0))
+    if ch <= 0.0:
+        ch = float(char_info[ci].get("height", 1.75))
     if new_body:
-        tone_skin(scene, int(char_info[ci].get("skinTone", 3)))
+        var shape: String = String(opts.get("shape", ""))
+        if shape == "":
+            shape = String(char_info[ci].get("build", "medium"))
+        shape_body(scene, lod_fn, shape)
+    tint(scene, c1, c2, true)
+    if new_body:
+        var skin: int = int(opts.get("skin", -1))
+        tone_skin(scene, skin if skin >= 0 else int(char_info[ci].get("skinTone", 3)))
         scene.scale = Vector3.ONE * (ch / 1.684)
     actor.setup(scene, ch)
     if opts.get("left_handed", false):
-        actor.scale = Vector3(-1.0, 1.0, 1.0)
+        actor.set_mirror(true)
     for g in opts.get("gear", []):
         actor.attach_gear(String(g), c1, c2)
     return actor
