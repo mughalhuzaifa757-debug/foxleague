@@ -51,15 +51,19 @@ func _move() -> void:
 func _process(delta: float) -> void:
     var d: float = minf(delta, 0.1)
     t += d
-    p = minf(p + d * 0.6, 0.9)
+    # quick to 90 percent, then creeping while the players are still being made
+    p = minf(p + d * 0.6, 0.9) if p < 0.9 else minf(p + d * 0.02, 0.98)
     _move()
 
 
-## Runs the fox most of the way, then calls `load_it` (the slow part) and closes.
+## Runs the fox most of the way, then calls `load_it` (the slow part). If that returns a match,
+## the screen stays until the match says it is built.
 func run(load_it: Callable) -> void:
     while p < 0.9:
         await get_tree().process_frame
-    load_it.call()
+    var made = load_it.call()
+    if made != null and not made.is_built:
+        await made.built
     p = 1.0
     _move()
     await get_tree().process_frame

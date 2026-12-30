@@ -225,6 +225,11 @@ func _resume_match(sv: Dictionary) -> void:
 
 # ================================================================== setup
 
+## Sent once the ground and all the players are ready; the loading screen stays up until then.
+signal built
+var is_built: bool = false
+
+
 func start(config: Dictionary, saved: Dictionary = {}) -> void:
     cfg = config
     total_overs = int(cfg["overs"])
@@ -259,8 +264,6 @@ func start(config: Dictionary, saved: Dictionary = {}) -> void:
     pmini.visible = false
     layer.add_child(pmini)
     await get_tree().process_frame
-    mui.set_msg("Preparing the stadium...")
-    await get_tree().process_frame
 
     _build_teams()
     stad = StadiumS.new()
@@ -277,7 +280,8 @@ func start(config: Dictionary, saved: Dictionary = {}) -> void:
     _build_marker()
     await get_tree().process_frame
     await _build_actors()
-    mui.set_msg("")
+    is_built = true
+    built.emit()
     Sfx.crowd_start()
     if saved.is_empty():
         if cfg.get("nets", false):
@@ -439,7 +443,6 @@ func _build_actors() -> void:
             all_actors.append(a)
             n += 1
             if n % 4 == 0:
-                mui.set_msg("Preparing the players... %d/22" % n)
                 await get_tree().process_frame
     ump_a = Assets.make_actor(46, Color(0.1, 0.1, 0.12), Color(0.9, 0.9, 0.9), {"gear": ["gear_umpire_hat.glb"]})
     ump_b = Assets.make_actor(47, Color(0.1, 0.1, 0.12), Color(0.9, 0.9, 0.9), {"gear": ["gear_umpire_hat.glb"]})
@@ -1433,7 +1436,10 @@ func _make_ball(bowler: Dictionary, speed: float, target: Vector3, swing: int, s
         dew = clampf(age / 20.0, 0.0, 1.0) * 0.6
     b.wet = clampf(float(w["wet"]) + dew * 0.5, 0.0, 1.0)
     b.outfield_roll = 1.6
-    b.e_pitch = clampf(0.62 * float(pitch["bounce"]) * (1.0 - b.wet * 0.12), 0.3, 0.8)
+    var bnc: float = float(pitch["bounce"])
+    if bnc > 1.08:
+        bnc = 1.08 + (bnc - 1.08) * 0.25
+    b.e_pitch = clampf(0.62 * bnc * (1.0 - b.wet * 0.12), 0.3, 0.72)
     b.h_keep = clampf(0.80 * float(pitch["pace"]) / 0.85, 0.66, 0.92)
     var rng_var: float = 0.0
     if not deterministic:
@@ -1461,10 +1467,11 @@ func _make_ball(bowler: Dictionary, speed: float, target: Vector3, swing: int, s
         if variation:
             toward_off = not toward_off
         var turn_sign: float = off if toward_off else -off
-        var turn_amt: float = 6.0 * spin_amt * float(pitch["turn"]) * (1.0 + wear * 0.5) * (0.55 + 0.45 * skill) * (1.0 - dew * 0.4)
+        # turn in degrees off the pitch: a few on a good batting track, about 10 at most on a crumbling one
+        var turn_deg: float = spin_amt * (1.6 + 6.4 * float(pitch["turn"])) * (1.0 + wear * 0.3) * (0.6 + 0.4 * skill) * (1.0 - dew * 0.4)
         if variation:
-            turn_amt *= 0.85
-        b.turn_kick = turn_sign * turn_amt
+            turn_deg *= 0.85
+        b.turn_kick = turn_sign * speed * b.h_keep * tan(deg_to_rad(minf(turn_deg, 11.0)))
         b.drift = -turn_sign * 0.5 * spin_amt
         b.dip = 1.8 * spin_amt
     var vel: Vector3 = BallPhys.solve(b, rel, speed, target)

@@ -95,7 +95,7 @@ func _bounce() -> void:
         v.x *= 0.96
         if bounces == 0:
             v.x += turn_kick + seam_kick
-            v.z *= 1.0 - 0.1 * absf(turn_kick) / 6.0
+            v.z *= 1.0 - 0.1 * clampf(absf(turn_kick) / 4.0, 0.0, 1.0)
     else:
         var k: float = 0.52 - wet * 0.12
         v.y = -v.y * k

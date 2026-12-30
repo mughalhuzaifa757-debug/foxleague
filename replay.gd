@@ -3,6 +3,8 @@ extends Node
 ## Records the last few seconds of every delivery (players, ball) and plays them back from broadcast cameras.
 
 const FPS: float = 30.0
+const SLOW := 0.65    # every replay shot runs at this share of its listed speed
+const HOLD := 0.9     # seconds the picture stays on the last frame of a shot
 const MAXF: int = 260
 
 # name, position, mode, fov, track (draw the ball path)
@@ -343,7 +345,7 @@ func _start_cam() -> void:
     var last: float = float(rec.size() - 1)
     shot_from = clampf(float(marks[shot[1]]) + float(shot[2]), 0.0, last)
     shot_to = clampf(float(marks[shot[3]]) + float(shot[4]), minf(shot_from + 12.0, last), last)
-    speed = float(shot[5])
+    speed = float(shot[5]) * SLOW
     play_t = shot_from
     snap = true
     lbl_cam.text = "REPLAY" if event_kind != "lbw" else "DRS  ·  " + String(c[0]).to_upper()
@@ -394,7 +396,7 @@ func step(delta: float) -> void:
     if play_t >= shot_to:
         play_t = shot_to
         hold_t += delta
-        if hold_t > 0.35:
+        if hold_t > HOLD:
             seq_i += 1
             if seq_i >= seq.size():
                 _end()
