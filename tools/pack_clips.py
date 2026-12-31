@@ -18,5 +18,7 @@ for f in ["batting", "bowling", "field_general_keeper_umpire"]:
             bones = {b: tr[::-1] for b, tr in bones.items()}
             root = root[::-1]
         clips[name] = {"fps": d.get("fps", 30), "frames": c["frames"], "bones": bones, "root": root}
+import fix_hinge
+fix_hinge.fix(clips)
 json.dump({"clips": clips}, open("fox_clips.json", "w"), separators=(",", ":"))
 print(len(clips), "clips")
