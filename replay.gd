@@ -40,6 +40,8 @@ const CAMS: Array = [
     ["Wide stadium 2", Vector3(30.0, 22.0, 40.0), "fixed", Vector3(0, 1.0, 0), 50.0, false],
     ["Infra-red edge", Vector3(0.0, 1.2, 13.0), "fixed", Vector3(0, 1.0, 9.5), 28.0, false],
     ["Crowd cam", Vector3(0.0, 2.0, 0.0), "fixed", Vector3(0, 8.0, 70), 55.0, false],
+    ["Square crease, batting end", Vector3(11.0, 0.8, 8.84), "fixed", Vector3(0, 0.5, 9.2), 24.0, false],
+    ["Square crease, bowling end", Vector3(11.0, 0.8, -8.84), "fixed", Vector3(0, 0.5, -9.2), 24.0, false],
 ]
 
 # The director's running order for each event: [camera, from mark, offset, to mark, offset, speed].
@@ -54,6 +56,11 @@ const SEQ := {
     "runout": [[7, "rel", -20, "end", 0, 0.9], [24, "end", -60, "end", 0, 0.4], [5, "end", -45, "end", 0, 0.25]],
     "lbw": [[11, "rel", -10, "hit", 6, 0.4], [9, "rel", -10, "hit", 6, 0.45], [28, "hit", -12, "hit", 10, 0.2]],
     "milestone": [[21, "rel", -20, "end", 0, 0.75]],
+    # third umpire evidence
+    "rv_runout_bat": [[30, "end", -45, "end", 0, 0.45], [30, "end", -18, "end", 0, 0.18]],
+    "rv_runout_bowl": [[31, "end", -45, "end", 0, 0.45], [31, "end", -18, "end", 0, 0.18]],
+    "rv_lbw": [[5, "hit", -18, "hit", 10, 0.3], [9, "rel", -4, "hit", 6, 0.45]],
+    "rv_caught": [[28, "hit", -12, "hit", 8, 0.18], [5, "hit", -16, "hit", 8, 0.3]],
 }
 const DEEP := [16, 17, 18, 19]
 
@@ -268,15 +275,21 @@ func event(kind: String, detail: String = "", title: String = "", sub: String = 
         key = detail if SEQ.has(detail) else "caught"
     if not SEQ.has(key):
         return
-    if kind == "wicket" and detail == "lbw":
-        banner("drs", "DRS REVIEW", "Ball tracking", 3.0)
-        Sfx.play("drs_review_sting")
-    elif kind == "four" or kind == "six" or kind == "wicket":
+    if kind == "four" or kind == "six" or kind == "wicket":
         banner(kind, title, sub, 2.4)
     elif kind == "milestone":
         banner("milestone", title, sub, 2.6)
     pending = {"key": key, "kind": kind, "detail": detail, "title": title, "sub": sub}
-    pend_t = 2.0 if key == "lbw" else 1.1
+    pend_t = 1.1
+
+
+## Show the evidence for a third umpire review. False if there is nothing recorded to show.
+func review(key: String) -> bool:
+    if not enabled or active or rec.size() < 25 or not SEQ.has(key):
+        return false
+    pending = {"key": key, "kind": "review", "detail": "", "title": "", "sub": ""}
+    pend_t = 0.7
+    return true
 
 
 func _begin(p: Dictionary) -> void:
@@ -289,7 +302,7 @@ func _begin(p: Dictionary) -> void:
         g.tv.cancel()
         g.tv.wipe()
     seq_i = 0
-    unskippable = event_kind == "lbw"
+    unskippable = false
     active = true
     layer.layer = 40
     lbl_cam.visible = true
@@ -348,7 +361,7 @@ func _start_cam() -> void:
     speed = float(shot[5]) * SLOW
     play_t = shot_from
     snap = true
-    lbl_cam.text = "REPLAY" if event_kind != "lbw" else "DRS  ·  " + String(c[0]).to_upper()
+    lbl_cam.text = "THIRD UMPIRE  ·  " + String(c[0]).to_upper() if event_kind.begins_with("rv_") else "REPLAY"
     rcam.fov = float(c[4])
     rcam.current = true
     hold_t = 0.0
@@ -382,10 +395,6 @@ func _end() -> void:
     path_im.clear_surfaces()
     g.cam.current = true
     g.mui.visible = true
-    if event_kind == "lbw":
-        banner("out", "OUT", "Umpire's decision stands", 2.8)
-        Sfx.play("drs_decision_out")
-        Sfx.play("umpire_finger_raise_beep")
     g.after_replay(String(event_kind))
 
 
@@ -473,7 +482,10 @@ func _move_cam(bp: Vector3, i: int, delta: float) -> void:
     if rcam.position.distance_to(look_s) > 0.3:
         rcam.look_at(look_s, Vector3.UP if mode != "top" else Vector3(0, 0, -1))
     path_im.clear_surfaces()
-    if bool(c[5]):
+    var seen: int = 0
+    for k in range(0, i + 1):
+        seen += 1 if (rec[k] as Dictionary)["bv"] else 0
+    if bool(c[5]) and seen > 1:
         path_im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
         for k in range(0, i + 1):
             var f2: Dictionary = rec[k]

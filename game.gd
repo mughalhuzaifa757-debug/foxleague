@@ -147,6 +147,10 @@ var land_ring: MeshInstance3D = null
 var radar_t: float = 0.0
 var show_landing: bool = true
 var left_alone: bool = false
+var reviewing: bool = false        # play is stopped while a decision is being made
+var rv_view: CanvasLayer = null
+var skip_replay: bool = false      # the third umpire has already shown it
+signal review_step
 var advance_on: bool = false
 var shot_mod: float = 1.0
 const WIDE_X := 0.89   # wide guideline: 17 in inside the return crease = 0.89 m from the middle stump
@@ -2170,6 +2174,8 @@ func _physics_process(delta: float) -> void:
         return
     if rp != null and rp.active:
         return
+    if reviewing:
+        return
     if st == St.WAIT:
         if next_ball_pending and bowl_side == "opp":
             result_timer -= delta
@@ -2256,12 +2262,8 @@ func _flight_step(delta: float) -> void:
     if ball.p.z >= STUMP_Z and ball_passed and st == St.FLIGHT:
         var hit: bool = absf(ball.p.x) < 0.17 and ball.p.y < 0.8
         if hit and not swung_hit():
-            var lbw: bool = absf(ball.p.x - 0.0) < 0.5 and randf() < 0.45 and not free_hit
-            if lbw:
-                _wicket("lbw")
-            else:
-                stad.hit_stumps("bat")
-                _wicket("bowled")
+            stad.hit_stumps("bat")
+            _wicket("bowled")
             return
     if ball.p.z >= keeper_a.position.z - 0.4 and ball_passed and st == St.FLIGHT:
         _keeper_takes()
@@ -2319,22 +2321,22 @@ func _body_hit() -> bool:
     var in_line: bool = absf(xs) < 0.17 and y_at_bat < 0.75
     var tgt_x: float = float(plan.get("target", Vector3.ZERO).x)
     var pitched_leg: bool = tgt_x * off_sign < -0.11
+    var facts: Dictionary = _lbw_facts()
     Sfx.play("ball_hits_pad")
     ball_node.visible = false
     ball_shadow.visible = false
-    _clip(bowler_a, ["bowl_appeal"], false)
-    _clip(keeper_a, ["keeper_appeal"], false)
     _clip(batter_a, ["bat_forward_block_pad_in_front", "bat_defensive_forward"], false, 1.0, 0.0, 0.05)
-    if in_line and not pitched_leg and randf() < 0.8:
+    # the fielding side appeals when it looks close
+    var close_call: bool = not bool(facts["never"]) or (absf(x_at_bat) < 0.2 and randf() < 0.3)
+    if close_call and not no_ball and not free_hit and not cfg.get("nets", false):
+        _clip(bowler_a, ["bowl_appeal"], false)
+        _clip(keeper_a, ["keeper_appeal"], false)
+        Sfx.play("appeal_shout", -3.0)
+        _lbw_appeal(facts)
+    elif bool(facts["plumb"]) and not no_ball and not free_hit:
         _wicket("lbw")
-        return true
-    if no_ball:
-        _finish_ball({"runs": 0, "noball": true, "text": "NO BALL - hit the pad", "legal": false})
-    elif randf() < 0.4:
-        _finish_ball({"runs": 1, "bye": true, "text": "Hit the pad - 1 leg bye", "leg": true, "legal": true, "no_anim": false})
     else:
-        _clip(ump_a, ["umpire_signal_dead_ball"], false)
-        _finish_ball({"runs": 0, "text": "Hit the pad - dot ball", "legal": true})
+        _after_pad_not_out(false, bool(facts["played"]))
     return true
 
 
@@ -2384,14 +2386,32 @@ func _keeper_takes() -> void:
     if advance_on and bat_side == "user" and not wide and not no_ball and absf(x_at_bat) < 0.8 and keeper_a.position.z < 12.5:
         var stump_p: float = 0.55 if bool(delivery_info.get("spin", false)) else 0.22
         if randf() < stump_p:
-            _wicket("stumped", _keeper_name())
+            _stumping()
             return
+    if swung and not left_alone and not wide and not no_ball and not free_hit and not cfg.get("nets", false) and absf(x_at_bat - batter_a.position.x) < 0.75 and y_at_bat < 1.5 and randf() < 0.07:
+        _caught_behind_appeal()
+        return
     if wide and not free_hit_blocked():
         _finish_ball({"runs": 0, "wide": true, "text": "WIDE", "legal": false})
     elif no_ball:
         _finish_ball({"runs": 0, "noball": true, "text": "NO BALL", "legal": false})
     else:
         _finish_ball({"runs": 0, "text": "Dot ball", "legal": true})
+
+
+const RUN_M := 17.7    # metres between the two popping creases
+
+
+func _stumping() -> void:
+    stad.hit_stumps("bat")
+    _clip(keeper_a, ["keeper_stumping"], false)
+    if cfg.get("nets", false):
+        _wicket("stumped", _keeper_name())
+        return
+    await _refer_crease("stumping", randf_range(0.08, 0.5), true)
+    skip_replay = true
+    _wicket("stumped", _keeper_name())
+    skip_replay = false
 
 
 func _play_step(delta: float) -> void:
@@ -2753,11 +2773,25 @@ func _run_phase_step(delta: float) -> void:
         elif mode == "run" and x >= 0.93:
             _clip(batter_a, ["bat_run_dive_crease" if randf() < 0.5 else "bat_dive_to_crease", "bat_dive_to_crease"], false)
             run_ph["legs"] = int(run_ph["legs"]) + 1
-            _end_run_phase(false)
+            if x < 0.975 and not cfg.get("nets", false):
+                _close_run(x)
+            else:
+                _end_run_phase(false)
         elif mode == "back" and x <= 0.07:
             _end_run_phase(false)
         else:
             _end_run_phase(true)
+
+
+## He dived in only just ahead of the throw: the stumps are broken and it goes upstairs.
+func _close_run(x: float) -> void:
+    var bat_end: bool = randf() < 0.5
+    var ph: Dictionary = run_ph
+    run_ph = {}
+    stad.hit_stumps("bat" if bat_end else "bowl")
+    await _refer_crease("run out", -(x - 0.93) * RUN_M, bat_end)
+    run_ph = ph
+    _end_run_phase(false)
 
 
 func _end_run_phase(out: bool) -> void:
@@ -2787,7 +2821,15 @@ func _end_run_phase(out: bool) -> void:
     stad.hit_stumps("bat" if at_bat_end else "bowl")
     if at_bat_end:
         _clip(keeper_a, ["keeper_run_out_stumps_hit"], false)
+    if cfg.get("nets", false):
+        _wicket("runout", fname, legs)
+        return
+    var x: float = float(ph["x"])
+    var short: float = (0.93 - x) if String(ph["mode"]) == "run" else (x - 0.07)
+    await _refer_crease("run out", maxf(short * RUN_M, 0.03), at_bat_end)
+    skip_replay = true
     _wicket("runout", fname, legs)
+    skip_replay = false
 
 
 ## Carry of a six: horizontal distance from the bat to where the ball would first land (gravity and drag, same as the game's ball).
@@ -3053,7 +3095,7 @@ func _finish_ball(r: Dictionary) -> void:
         _clip(batter_a, ["bat_run_between_wickets_v2", "bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
         _clip(nonstriker_a, ["bat_run_between_wickets_v2", "bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
     result_timer = 2.4 if not is_w else 3.0
-    if rp != null:
+    if rp != null and not skip_replay:
         var kd: String = String(r.get("kind", ""))
         if is_w:
             rp.event("wicket", kd, "WICKET!", String(r.get("out_text", "")))
@@ -3065,12 +3107,191 @@ func _finish_ball(r: Dictionary) -> void:
             rp.event("milestone", "", "MILESTONE", "")
 
 
+# ================================================================== third umpire (ICC protocol)
+
+func _reviews_left(side: String) -> int:
+    if not inn.has("reviews"):
+        inn["reviews"] = {"user": 2, "opp": 2}
+    return int(inn["reviews"][side])
+
+
+## The replay of the moment, then the third umpire screen. The stadium screens follow it.
+func _third_umpire(evidence: String, d: Dictionary) -> void:
+    mui.show_bat_controls(false, false)
+    mui.show_bowl_panel(false)
+    mui.show_run_controls(false, false)
+    mui.set_hint("")
+    mui.set_msg("Third umpire")
+    stad.show_message("DECISION PENDING", Color(0.98, 0.75, 0.2))
+    Sfx.play("drs_review_sting")
+    _clip(ump_a, ["umpire_signal_review_T"], false)
+    if rp != null and rp.review(evidence):
+        await review_step
+    else:
+        await get_tree().create_timer(0.6, false).timeout
+    if rv_view == null:
+        rv_view = preload("res://review.gd").new()
+        add_child(rv_view)
+    mui.visible = false
+    rv_view.open(d)
+    await rv_view.done
+    mui.visible = true
+    var out: bool = String(d["decision"]) == "OUT"
+    stad.show_message("OUT" if out else "NOT OUT", Color(1.0, 0.3, 0.35) if out else Color(0.35, 0.95, 0.55))
+    _clip(ump_a, ["umpire_signal_out_finger" if out else "umpire_signal_dead_ball"], false)
+
+
+## The aggrieved side decides whether to use a review. `good` = the technology would overturn it.
+func _wants_review(side: String, good: bool, call_text: String) -> bool:
+    var left: int = _reviews_left(side)
+    if left <= 0:
+        return false
+    if side != "user" or "autotest" in OS.get_cmdline_user_args() or "autofull" in OS.get_cmdline_user_args():
+        await get_tree().create_timer(1.4, false).timeout
+        return randf() < (0.65 if good else 0.1)
+    mui.ask("review", "On field: %s" % call_text, "Review the decision? You have %d review%s left in this innings. 15 seconds to decide." % [left, "" if left == 1 else "s"], ["Review it", "Accept the decision"])
+    get_tree().create_timer(15.0, false).timeout.connect(func() -> void:
+        if mui.ask_panel.visible and mui.ask_tag == "review":
+            mui._on_ask_button(1))
+    var answer: Array = await mui.answered
+    return String(answer[0]) == "review" and int(answer[1]) == 0
+
+
+## Where the ball pitched, where it struck and whether it was going on to hit.
+func _lbw_facts() -> Dictionary:
+    var target: Vector3 = plan.get("target", Vector3(x_at_bat, 0.0, 6.0))
+    var played: bool = swung and not left_alone
+    var pr: Dictionary = ball.predict_to_z(10.06)
+    var xs: float = x_at_bat + (ball.v.x / maxf(ball.v.z, 1.0)) * (10.06 - 8.84)
+    var ys: float = float((pr["pos"] as Vector3).y) if bool(pr["ok"]) else y_at_bat
+    var side: float = target.x * off_sign
+    var pitching: String = "OUTSIDE LEG" if side < -0.115 else ("OUTSIDE OFF" if side > 0.115 else "IN LINE")
+    var impact: String = "IN LINE"
+    if absf(x_at_bat) >= 0.15:
+        impact = "OUTSIDE OFF" if x_at_bat * off_sign > 0.0 else "OUTSIDE LEG"
+    elif absf(x_at_bat) >= 0.105:
+        impact = "UMPIRE'S CALL"
+    var wickets: String = "MISSING"
+    if absf(xs) < 0.095 and ys < 0.67:
+        wickets = "HITTING"
+    elif absf(xs) < 0.15 and ys < 0.76:
+        wickets = "UMPIRE'S CALL"
+    # outside off is out only when no shot was offered
+    var never: bool = pitching == "OUTSIDE LEG" or wickets == "MISSING" or (impact == "OUTSIDE LEG") or (impact == "OUTSIDE OFF" and played)
+    var plumb: bool = not never and impact != "UMPIRE'S CALL" and wickets == "HITTING"
+    return {"pitching": pitching, "impact": impact, "wickets": wickets, "never": never, "plumb": plumb,
+        "px": target.x, "pz": target.z, "ix": x_at_bat, "iz": 8.84, "xs": xs, "ys": ys, "rx": float(delivery_info.get("rx", rel_x)), "off": off_sign, "played": played}
+
+
+## Appeal for LBW: the umpire decides (and can be wrong), then either side may review.
+func _lbw_appeal(f: Dictionary) -> void:
+    reviewing = true
+    st = St.RESULT
+    result_timer = 99.0
+    var given: bool = randf() < (0.82 if bool(f["plumb"]) else (0.06 if bool(f["never"]) else 0.45))
+    var overturn: bool = bool(f["never"]) if given else bool(f["plumb"])
+    mui.set_msg("HOWZAT! The umpire says %s" % ("OUT" if given else "NOT OUT"))
+    if given:
+        _clip(ump_a, ["umpire_signal_out_finger"], false)
+    var side: String = bat_side if given else bowl_side
+    var reviewed: bool = await _wants_review(side, overturn, "OUT" if given else "NOT OUT")
+    var out: bool = given
+    if reviewed:
+        var marginal: bool = not bool(f["never"]) and not bool(f["plumb"])
+        out = (not given) if overturn else given
+        if not overturn and not marginal:
+            inn["reviews"][side] = _reviews_left(side) - 1
+        var colour := func(v: String, bad: String) -> Color:
+            return Color("fa8c1f") if v == "UMPIRE'S CALL" else (Color("1f9d55") if v == bad else Color("e02d3c"))
+        var d := f.duplicate()
+        d.merge({"title": "%s REVIEW  ·  LBW" % String(teams[side]["name"]).to_upper(), "note": "LBW BALL TRACKING", "diagram": "track",
+            "lines": ["FRONT FOOT: FAIR DELIVERY", "ULTRA EDGE: NO BAT OR GLOVE"], "reviews": _reviews_left(side),
+            "rows": [["PITCHING", f["pitching"], Color("e02d3c") if f["pitching"] == "OUTSIDE LEG" else Color("1f9d55")],
+                ["IMPACT", f["impact"], colour.call(f["impact"], "OUTSIDE LEG") if f["impact"] != "IN LINE" else Color("1f9d55")],
+                ["HITTING WICKETS", f["wickets"], colour.call(f["wickets"], "MISSING")]],
+            "decision": "OUT" if out else "NOT OUT",
+            "result": ("OVERTURNED: " if overturn else ("UMPIRE'S CALL: " if marginal else "DECISION STANDS: ")) + ("OUT" if out else "NOT OUT")}, true)
+        await _third_umpire("rv_lbw", d)
+    reviewing = false
+    if out:
+        skip_replay = reviewed
+        _wicket("lbw")
+        skip_replay = false
+    else:
+        _after_pad_not_out(given and reviewed, bool(f["played"]))
+
+
+## The ball came off the body and it is not out. Leg byes need a shot, or a try to get out of the way.
+func _after_pad_not_out(overturned: bool, played: bool) -> void:
+    if no_ball:
+        _finish_ball({"runs": 0, "noball": true, "text": "NO BALL - hit the pad", "legal": false})
+    elif overturned:
+        _finish_ball({"runs": 0, "text": "NOT OUT after review", "legal": true})
+    elif not (played or y_at_bat > 0.9):
+        _clip(ump_a, ["umpire_signal_dead_ball"], false)
+        _finish_ball({"runs": 0, "text": "Hit the pad with no shot played - no leg byes", "legal": true})
+    elif randf() < 0.4:
+        _finish_ball({"runs": 1, "bye": true, "text": "Off the pad - 1 leg bye", "leg": true, "legal": true, "no_anim": false})
+    else:
+        _finish_ball({"runs": 0, "text": "Off the pad - dot ball", "legal": true})
+
+
+## The keeper and bowler go up for a nick that was not there. The bat never touched it, so the edge
+## meter will be flat; the umpire sometimes gets it wrong.
+func _caught_behind_appeal() -> void:
+    reviewing = true
+    st = St.RESULT
+    result_timer = 99.0
+    var given: bool = randf() < 0.22
+    _clip(keeper_a, ["keeper_appeal"], false)
+    _clip(bowler_a, ["bowl_appeal"], false)
+    Sfx.play("appeal_shout", -3.0)
+    mui.set_msg("Appeal for caught behind! The umpire says %s" % ("OUT" if given else "NOT OUT"))
+    if given:
+        _clip(ump_a, ["umpire_signal_out_finger"], false)
+    var side: String = bat_side if given else bowl_side
+    var reviewed: bool = await _wants_review(side, given, "OUT" if given else "NOT OUT")
+    var out: bool = given
+    if reviewed:
+        out = false
+        if not given:
+            inn["reviews"][side] = _reviews_left(side) - 1
+        await _third_umpire("rv_caught", {"title": "%s REVIEW  ·  CAUGHT BEHIND" % String(teams[side]["name"]).to_upper(), "note": "CAUGHT BEHIND CHECK",
+            "diagram": "edge", "spike": false, "lines": ["FRONT FOOT: FAIR DELIVERY"], "reviews": _reviews_left(side),
+            "rows": [["ULTRA EDGE", "NO SPIKE", Color("1f9d55")], ["BAT OR GLOVE", "NOT TOUCHED", Color("1f9d55")]],
+            "decision": "NOT OUT", "result": "OVERTURNED: NOT OUT" if given else "DECISION STANDS: NOT OUT"})
+    reviewing = false
+    if out:
+        _wicket("caught", _keeper_name())
+    else:
+        _finish_ball({"runs": 0, "text": "NOT OUT" if reviewed else "Dot ball - not out", "legal": true})
+
+
+## Run outs and stumpings: the on-field umpire refers them, and the third umpire looks square-on.
+func _refer_crease(kind: String, gap: float, bat_end: bool) -> void:
+    reviewing = true
+    st = St.RESULT
+    result_timer = 99.0
+    var out: bool = gap >= 0.0
+    mui.set_msg("HOWZAT! The umpire asks the third umpire")
+    var what: String = "BAT / FOOT"
+    await _third_umpire("rv_runout_bat" if bat_end else "rv_runout_bowl", {
+        "title": "UMPIRE REVIEW  ·  %s" % kind.to_upper(), "note": "%s CHECK" % kind.to_upper(), "diagram": "crease", "gap": gap,
+        "lines": ["FRONT FOOT: FAIR DELIVERY"] if kind == "stumping" else [],
+        "rows": [["WICKET BROKEN", "BAILS OFF", Color("e02d3c")], [what + " AT THE LINE", "SHORT" if out else "GROUNDED BEHIND", Color("e02d3c") if out else Color("1f9d55")]],
+        "decision": "OUT" if out else "NOT OUT"})
+    reviewing = false
+
+
 func shot_used() -> bool:
     return false
 
 
 ## Called when a replay has finished: show the crowd and the batter after a boundary, as TV does.
 func after_replay(kind: String) -> void:
+    if kind.begins_with("rv_"):
+        review_step.emit()
+        return
     if st != St.RESULT:
         return
     if kind != "four" and kind != "six":

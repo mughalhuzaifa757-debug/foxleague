@@ -800,6 +800,15 @@ func _fix_bowl_materials(n: Node) -> void:
     for c in n.get_children():
         _fix_bowl_materials(c)
 
+## A decision or a message in large letters on the scoreboard and the giant screen.
+func show_message(text: String, color: Color) -> void:
+    for lbs in screen_labels:
+        var lb: Label = lbs[1]
+        lb.text = text
+        lb.add_theme_font_size_override("font_size", 96 if text.length() < 9 else 52)
+        lb.add_theme_color_override("font_color", color)
+
+
 ## Live match data on the scoreboard and the giant screen.
 func update_screens(d: Dictionary) -> void:
     var bats: Array = d.get("bats_list", [])
@@ -809,6 +818,8 @@ func update_screens(d: Dictionary) -> void:
     var ch: String = String(d.get("chase", ""))
     for lbs in screen_labels:
         (lbs[0] as Label).text = "%s v %s" % [d.get("code", ""), d.get("opp_code", "")]
+        (lbs[1] as Label).add_theme_font_size_override("font_size", 96)
+        (lbs[1] as Label).add_theme_color_override("font_color", Color.WHITE)
         (lbs[1] as Label).text = "%d-%d" % [int(d.get("runs", 0)), int(d.get("wkts", 0))]
         (lbs[2] as Label).text = "%s OVERS" % String(d.get("overs", "0.0")) + (("   " + ch.to_upper()) if ch != "" else "")
         (lbs[3] as Label).text = l2.strip_edges().replace("\n", "   |   ")
