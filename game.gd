@@ -92,6 +92,8 @@ var rel_x: float = 0.45
 var run_start := Vector3.ZERO
 var run_end := Vector3.ZERO
 var release_t: float = 2.1
+var approach: Dictionary = {}    # the run from the bowling mark to where the delivery clip takes over
+var walkers: Array = []          # fielders walking in with the bowler
 var delivery_info: Dictionary = {}
 var shot: Dictionary = {}
 var shot_pending: bool = false
@@ -128,7 +130,7 @@ var throw_anim: Dictionary = {}
 var run_ph: Dictionary = {}
 var swipe_start: Vector2 = Vector2.ZERO
 var swipe_on: bool = false
-const RUN_LEG := 1.4
+const RUN_LEG := 3.0    # seconds for one run: 17.7 m from a standing start with pads on
 var toss_state: Dictionary = {}
 var user_called_heads: bool = true
 var lag_timer: float = 0.0
@@ -1087,6 +1089,18 @@ func _run_len() -> float:
     return 3.2
 
 
+## Metres run before the delivery action starts, on top of what the action itself covers.
+## Whole run-up: fast 17-23 m, fast-medium 12-15 m, spin 4.5-5 m.
+func _extra_run() -> float:
+    var bt: String = String(cur_bowler["btype"])
+    var q: float = clampf((_rating(cur_bowler, "bowl") - 0.5) * 2.0, 0.0, 1.0)
+    if bt == "fast" or bt == "lafast":
+        return 6.0 + 6.0 * q
+    if bt == "medfast" or bt == "lamed" or bt == "":
+        return 4.0 + 3.0 * q
+    return 1.2 + 0.8 * q
+
+
 func _delivery_clip() -> String:
     var bt: String = String(cur_bowler["btype"])
     if bt == "fast":
@@ -1118,7 +1132,7 @@ func _prepare_bowler_actor() -> void:
     run_end = Vector3(rel_x, 0.0, -9.35)
     run_start = Vector3(rel_x, 0.0, -9.35 - _run_len())
     bowler_a.rate = 0.0
-    _place(bowler_a, run_start, Vector3(0.0, 0.0, 1.0))
+    _place(bowler_a, run_start - Vector3(0.0, 0.0, _extra_run()), Vector3(0.0, 0.0, 1.0))
     var mir: bool = _bowl_mirror()
     bowler_a.set_mirror(mir)
     var bt: String = String(cur_bowler["btype"])
@@ -1427,8 +1441,13 @@ func _update_pitch_mini() -> void:
                 txt = "Another run: NO!"
                 col = Color(1.0, 0.3, 0.3)
         elif mode == "run":
-            txt = "Running..."
-            col = Color(0.8, 0.9, 1.0)
+            var short: float = (1.0 - float(run_ph["x"])) * float(run_ph.get("leg", RUN_LEG)) - left
+            if short > 0.2 and float(run_ph["x"]) < 0.6:
+                txt = "Turn back!"
+                col = Color(1.0, 0.3, 0.3)
+            else:
+                txt = "Running..."
+                col = Color(0.8, 0.9, 1.0)
         else:
             txt = "Turning back"
             col = Color(1.0, 0.75, 0.1)
@@ -1643,17 +1662,45 @@ func _start_delivery() -> void:
     no_ball = false
     if (randf() < 0.012 + (1.0 - skill) * 0.02 or bool(plan.get("force_nb", false))) and not free_hit_blocked():
         no_ball = true
-    bowler_a.position = run_start
+    var from: Vector3 = run_start - Vector3(0.0, 0.0, _extra_run())
+    bowler_a.position = from
     bowler_a.set_mirror(_bowl_mirror())
     bowler_a.face_dir(Vector3(0.0, 0.0, 1.0))
-    var cn: String = _delivery_clip()
-    if not _clip(bowler_a, [cn, "bowl_fast_runup_and_delivery"], false, 1.0, 0.0, 0.2):
-        pass
-    release_t = bowler_a.release_time()
-    if release_t < 0.0:
-        release_t = 1.6
+    # he builds up speed from his mark to the pace the delivery action carries on with
+    var spin: bool = bool(_bowl_info()["spin"])
+    var cl: String = _delivery_clip()
+    var v1: float = 2.5 if spin else (5.2 if _run_len() > 9.0 else 4.7)
+    var v0: float = 1.2 if spin else 2.4
+    var dist: float = _extra_run()
+    approach = {"t": 0.0, "dur": 2.0 * dist / (v0 + v1), "from": from, "v0": v0, "v1": v1, "clip": cl}
+    _clip(bowler_a, ["general_walk"] if spin else ["general_jog"], true, 1.0, 0.0, 0.2)
+    bowler_a.rate = 0.0
+    _walk_in_start()
     st = St.RUNUP
     mui.set_hint("")
+
+
+## Fielders in the ring and the deep walk in a few steps as the bowler runs up.
+func _walk_in_start() -> void:
+    walkers = []
+    for f in fielders:
+        var to_bat: Vector3 = Vector3(0.0, 0.0, 9.0) - f.position
+        if to_bat.length() > 20.0:
+            walkers.append(f)
+            f.face_dir(to_bat)
+            _clip(f, ["general_walk"], true, 0.9, randf(), 0.25)
+
+
+func _walk_in_step(delta: float) -> void:
+    for f in walkers:
+        var to_bat: Vector3 = Vector3(0.0, 0.0, 9.0) - f.position
+        f.position += to_bat.normalized() * 1.25 * delta
+
+
+func _walk_in_stop() -> void:
+    for f in walkers:
+        _clip(f, ["field_ready_stance", "general_idle"], true, 1.0, randf(), 0.2)
+    walkers = []
 
 
 func free_hit_blocked() -> bool:
@@ -1661,6 +1708,7 @@ func free_hit_blocked() -> bool:
 
 
 func _release_ball() -> void:
+    _walk_in_stop()
     st = St.FLIGHT
     _clip(batter_a, ["bat_stance_ready_trigger", "bat_stance_idle"], false, 1.0, 0.0, 0.2)
     ball_node.visible = true
@@ -2092,7 +2140,7 @@ func _start_chase() -> void:
         all_f.append(bowler_a)
     for f in all_f:
         var p: Dictionary = fielder_players.get(f, {"field": 60.0})
-        var sp: float = 6.0 + float(p["field"]) / 100.0 * 3.0
+        var sp: float = 5.5 + float(p["field"]) / 100.0 * 2.5
         for pt in pts:
             var bp: Vector3 = pt[0]
             var tt: float = float(pt[1])
@@ -2234,11 +2282,47 @@ func _physics_process(delta: float) -> void:
 
 
 func _runup_step(delta: float) -> void:
+    _walk_in_step(delta)
+    if not approach.is_empty():
+        _approach_step(delta)
+        return
     var tt: float = bowler_a.t
     var f: float = clampf(tt / release_t, 0.0, 1.0)
     bowler_a.position = run_start.lerp(run_end, f)
     if tt >= release_t or bowler_a.finished:
         _release_ball()
+
+
+func _approach_step(delta: float) -> void:
+    approach["t"] = float(approach["t"]) + delta
+    var dur: float = float(approach["dur"])
+    var t: float = minf(float(approach["t"]), dur)
+    var v0: float = float(approach["v0"])
+    var acc: float = (float(approach["v1"]) - v0) / dur
+    var from: Vector3 = approach["from"]
+    bowler_a.position = from + Vector3(0.0, 0.0, v0 * t + 0.5 * acc * t * t)
+    # legs keep pace with the ground: walk, then jog, then sprint
+    var v: float = v0 + acc * t
+    var cl: String = "general_walk"
+    var natural: float = 1.4
+    if v > 4.3:
+        cl = "general_sprint"
+        natural = 6.0
+    elif v > 2.0:
+        cl = "general_jog"
+        natural = 3.3
+    if bowler_a.clip_name != cl:
+        _clip(bowler_a, [cl, "general_jog"], true, v / natural, 0.0, 0.2)
+    bowler_a.speed = v / natural
+    if float(approach["t"]) < dur:
+        return
+    bowler_a.position = run_start
+    var cn: String = String(approach["clip"])
+    approach = {}
+    _clip(bowler_a, [cn, "bowl_fast_runup_and_delivery"], false, 1.0, 0.0, 0.2)
+    release_t = bowler_a.release_time()
+    if release_t < 0.0:
+        release_t = 1.6
 
 
 func _sub_step_ball(delta: float) -> void:
@@ -2532,7 +2616,7 @@ func _move_fielders(delta: float) -> void:
         var cur: Vector3 = f.position
         var tv := Vector3(target.x, 0.0, target.z)
         var fp: Dictionary = fielder_players.get(f, {"field": 60.0})
-        var sp: float = 6.0 + float(fp["field"]) / 100.0 * 3.0
+        var sp: float = 5.5 + float(fp["field"]) / 100.0 * 2.5
         var dist: float = cur.distance_to(tv)
         if dist > 0.7:
             f.position = cur.move_toward(tv, sp * delta)
@@ -2641,10 +2725,10 @@ func _fielded(f: Node3D) -> void:
     if bat_side == "user":
         _begin_run_phase(f, d)
         return
-    var tc: float = hit_time + 0.6 + d / 26.0
-    var r: int = clampi(int(tc / 2.8), 0, 3)
+    var tc: float = hit_time + 1.2 + d / 28.0
+    var r: int = clampi(int(tc / RUN_LEG), 0, 3)
     _pickup(f)
-    throw_anim = {"from": ball.p, "t": 0.0, "dur": clampf(d / 26.0 + 0.4, 0.4, 2.5), "fielder": f}
+    throw_anim = {"from": ball.p, "t": -0.9, "dur": clampf(d / 28.0 + 0.3, 0.4, 3.0), "fielder": f}
     var txt: String = "%d run%s" % [r, "" if r == 1 else "s"] if r > 0 else "Dot ball"
     _finish_ball({"runs": r, "text": txt, "legal": true, "fielded_by": f})
 
@@ -2674,15 +2758,15 @@ func _begin_run_phase(f: Node3D, _d: float) -> void:
     var end: String = _throw_end()
     var dest: Vector3 = _end_pos(end)
     var dd: float = Vector2(f.position.x - dest.x, f.position.z - dest.z).length()
-    var tdur: float = clampf(dd / 26.0 + 0.4, 0.4, 2.5)
-    throw_anim = {"from": ball.p, "t": -0.3, "dur": tdur, "fielder": f, "end": end}
+    var tdur: float = clampf(dd / 28.0 + 0.3, 0.4, 3.0)
+    throw_anim = {"from": ball.p, "t": -0.9, "dur": tdur, "fielder": f, "end": end}
     if early:
         # the batters are already running: they only get what is left of the throw
         run_ph["fielder"] = f
-        run_ph["deadline"] = float(run_ph["t"]) + tdur + 0.3 + 0.55
+        run_ph["deadline"] = float(run_ph["t"]) + 0.9 + tdur + 0.35
     else:
         # the batters had a head start while the ball was travelling
-        run_ph = {"t": 0.0, "deadline": tdur + 0.3 + 1.3, "legs": 0, "mode": "idle", "x": 0.0, "queued": false, "fielder": f}
+        run_ph = {"t": 0.0, "deadline": 0.9 + tdur + 0.35 + 0.9, "legs": 0, "mode": "idle", "x": 0.0, "queued": false, "fielder": f}
         mui.show_bat_controls(false, false)
         mui.show_run_controls(true, false)
         mui.set_msg("RUN?")
@@ -2700,7 +2784,7 @@ func _retarget_throw() -> void:
     if float(throw_anim["t"]) > 0.0:
         fr = ball_node.position
     var dest: Vector3 = _end_pos(want)
-    var dur: float = clampf(fr.distance_to(dest) / 26.0 + 0.15, 0.3, 2.2)
+    var dur: float = clampf(fr.distance_to(dest) / 28.0 + 0.15, 0.3, 2.5)
     throw_anim["from"] = fr
     throw_anim["t"] = 0.0
     throw_anim["dur"] = dur
@@ -2755,10 +2839,18 @@ func _start_leg() -> void:
     run_ph["mode"] = "run"
     run_ph["queued"] = false
     run_ph["x"] = 0.0
+    run_ph["dived"] = false
+    # flat out when the throw is going to be close, or when the chase demands every second
+    var left: float = float(run_ph["deadline"]) - float(run_ph["t"])
+    var chase: bool = inn_no == 2 and int(inn["target"]) - int(inn["runs"]) > 1.5 * float(total_overs * 6 - int(inn["balls"]))
+    var sprint: bool = left < RUN_LEG + 0.5 or chase
+    var leg: float = 2.65 if sprint else (3.2 if int(run_ph["legs"]) == 0 else RUN_LEG)
+    run_ph["leg"] = leg
     _retarget_throw()
-    var rc: Array = ["general_sprint", "bat_run_between_wickets_v2", "bat_run_between_wickets", "general_run"] if int(run_ph.get("legs", 0)) >= 1 else ["bat_run_between_wickets_v2", "bat_run_between_wickets", "general_run"]
-    _clip(batter_a, rc, true, 1.0, 0.0, 0.1)
-    _clip(nonstriker_a, rc, true, 1.0, 0.0, 0.1)
+    var rc: Array = ["general_sprint"] if sprint else ["bat_run_between_wickets_v2", "bat_run_between_wickets", "general_run"]
+    var rate: float = (RUN_M / leg) / (6.5 if sprint else 5.6)
+    _clip(batter_a, rc, true, rate, 0.0, 0.1)
+    _clip(nonstriker_a, rc, true, rate, 0.0, 0.1)
     _run_face(false)
     mui.show_run_controls(true, true)
     mui.set_msg("Running!")
@@ -2778,8 +2870,14 @@ func _run_phase_step(delta: float) -> void:
     run_ph["t"] = float(run_ph["t"]) + delta
     var mode: String = String(run_ph["mode"])
     var x: float = float(run_ph["x"])
+    var leg: float = float(run_ph.get("leg", RUN_LEG))
     if mode == "run":
-        x += delta / RUN_LEG
+        x += delta / leg
+        # the throw is on its way and it is tight: dive for the line, bat stretched out
+        var to_go: float = (1.0 - x) * leg
+        if x >= 0.8 and x < 1.0 and not bool(run_ph.get("dived", false)) and float(run_ph["deadline"]) - float(run_ph["t"]) < to_go + 0.2:
+            run_ph["dived"] = true
+            _clip(batter_a, ["bat_dive_to_crease"], false, 1.0, 0.0, 0.1)
         if x >= 1.0:
             run_ph["legs"] = int(run_ph["legs"]) + 1
             x = 0.0
@@ -2793,7 +2891,7 @@ func _run_phase_step(delta: float) -> void:
                 mui.set_msg("%d run%s - RUN again?" % [int(run_ph["legs"]), "" if int(run_ph["legs"]) == 1 else "s"])
             mode = String(run_ph["mode"])
     elif mode == "back":
-        x -= delta / RUN_LEG
+        x -= delta / leg
         if x <= 0.0:
             x = 0.0
             run_ph["mode"] = "idle"
@@ -2811,7 +2909,8 @@ func _run_phase_step(delta: float) -> void:
         if mode == "idle":
             _end_run_phase(false)
         elif mode == "run" and x >= 0.93:
-            _clip(batter_a, ["bat_run_dive_crease" if randf() < 0.5 else "bat_dive_to_crease", "bat_dive_to_crease"], false)
+            if not bool(run_ph.get("dived", false)):
+                _clip(batter_a, ["bat_run_dive_crease" if randf() < 0.5 else "bat_dive_to_crease", "bat_dive_to_crease"], false)
             run_ph["legs"] = int(run_ph["legs"]) + 1
             if x < 0.975 and not cfg.get("nets", false):
                 _close_run(x)
@@ -3131,10 +3230,12 @@ func _finish_ball(r: Dictionary) -> void:
     # run animation (batters swap) for 1 and 3 etc. and when not a boundary
     run_anim = {}
     if rr > 0 and not bool(r.get("boundary", false)) and not bool(r.get("no_anim", false)):
-        run_anim = {"runs": rr, "t": 0.0, "dur": float(rr) * 0.9}
+        run_anim = {"runs": rr, "t": 0.0, "dur": float(rr) * RUN_LEG}
         _clip(batter_a, ["bat_run_between_wickets_v2", "bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
         _clip(nonstriker_a, ["bat_run_between_wickets_v2", "bat_run_between_wickets", "general_run"], true, 1.0, 0.0, 0.1)
     result_timer = 2.4 if not is_w else 3.0
+    if not run_anim.is_empty():
+        result_timer = maxf(result_timer, float(run_anim["dur"]) + 0.6)
     if rp != null and not skip_replay:
         var kd: String = String(r.get("kind", ""))
         if is_w:
@@ -3398,7 +3499,8 @@ func _result_step(delta: float) -> void:
                     tcl = ["field_throw_underarm_quick", "field_throw_flat_hard"]
                 if not tcl.is_empty():
                     _clip(tf, tcl, false, 1.1, 0.0, 0.05)
-        ball_node.visible = true
+        # until he has gathered it the ball stays in the fielder's hands
+        ball_node.visible = float(throw_anim["t"]) >= 0.0
         ball_node.position = from.lerp(to, f) + Vector3(0.0, sin(f * PI) * 2.0, 0.0)
         ball_shadow.visible = false
         if f >= 1.0:
@@ -3423,7 +3525,7 @@ func _result_step(delta: float) -> void:
         run_anim["t"] = float(run_anim["t"]) + delta
         var rt: float = float(run_anim["t"])
         var n: int = int(run_anim["runs"])
-        var seg: float = clampf(rt / 0.9, 0.0, float(n))
+        var seg: float = clampf(rt / RUN_LEG, 0.0, float(n))
         var leg: int = mini(int(seg), n - 1)
         var fr: float = seg - float(leg)
         var za: float = 9.35
@@ -3431,13 +3533,16 @@ func _result_step(delta: float) -> void:
         var goes_back: bool = (leg % 2) == 0
         var zs: float = lerpf(za, zb, fr) if goes_back else lerpf(zb, za, fr)
         var zn: float = lerpf(zb, za, fr) if goes_back else lerpf(za, zb, fr)
-        if rt >= float(n) * 0.9:
+        if rt >= float(n) * RUN_LEG:
+            if batter_a.clip_name != "general_idle":
+                _clip(batter_a, ["general_idle"], true, 1.0, 0.0, 0.25)
+                _clip(nonstriker_a, ["general_idle"], true, 1.0, 0.0, 0.25)
             zs = zb if n % 2 == 1 else za
             zn = za if n % 2 == 1 else zb
         batter_a.position.z = zs
         nonstriker_a.position.z = zn
         var fd: float = -1.0 if goes_back else 1.0
-        if rt < float(n) * 0.9:
+        if rt < float(n) * RUN_LEG:
             batter_a.face_dir(Vector3(0.0, 0.0, fd))
             nonstriker_a.face_dir(Vector3(0.0, 0.0, -fd))
     if not walk_anim.is_empty():
