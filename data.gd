@@ -34,6 +34,17 @@ const WEATHERS := [
     {"name": "Night (floodlights)", "id": "night", "swing": 1.10, "wet": 0.0, "night": true, "rain": false, "clouds": 0.2},
 ]
 
+## The three match balls. swing / seam = how much each moves, shine = overs before the shine has
+## gone, reverse = how much it reverse swings once old.
+const BALLS := [
+    {"name": "White ball", "color": Color(0.97, 0.97, 0.95), "swing": 1.20, "shine": 12.0, "seam": 1.00, "reverse": 0.5,
+     "desc": "Limited-overs ball. Swings a lot when new, then the movement fades quickly."},
+    {"name": "Red ball", "color": Color(0.62, 0.06, 0.07), "swing": 1.00, "shine": 30.0, "seam": 1.15, "reverse": 1.0,
+     "desc": "Test ball. A proud seam, steady swing that lasts, and reverse swing when it gets old."},
+    {"name": "Pink ball", "color": Color(0.98, 0.33, 0.6), "swing": 1.10, "shine": 40.0, "seam": 1.10, "reverse": 0.4,
+     "desc": "Day-night ball. Extra lacquer keeps it shiny; it seams and swings more under lights."},
+]
+
 const MOON_PHASES := ["Quarter moon", "Half moon", "Full moon"]
 const OVER_CHOICES := [2, 5, 10, 20]
 

@@ -22,6 +22,7 @@ var lineup_msg: String = ""
 var user_order: Array = []
 const SHAPES := ["slim", "medium", "heavy"]
 const SWATCHES := [Color(0.94, 0.78, 0.66), Color(0.86, 0.68, 0.54), Color(0.76, 0.58, 0.44), Color(0.66, 0.48, 0.35), Color(0.50, 0.35, 0.25), Color(0.34, 0.23, 0.17)]
+var ball_i: int = 0
 var ed_look: Dictionary = {"shape": "", "height": 0.0, "skin": -1}
 var ed_tabs: Array = []
 var ed_height_lbl: Label
@@ -620,7 +621,16 @@ func _draw_setup() -> void:
     if bool(w["night"]):
         g.label(Rect2(56, 546, 100, 46), "MOON", 13, Gui.ORANGE)
         _options(g, opt_moon, Data.MOON_PHASES, 546.0, 160.0, 620.0, 46.0)
-    g.button(Rect2(928, 624, 320, 72), "GO TO THE TOSS", _on_go_toss, true, 22)
+    g.label(Rect2(32, 614, 100, 20), "BALL", 13, Gui.ORANGE)
+    for i in Data.BALLS.size():
+        g.button(Rect2(32 + 200 * i, 638, 190, 46), String(Data.BALLS[i]["name"]).to_upper(), _on_ball.bind(i), ball_i == i, 15)
+    g.label(Rect2(32, 690, 1216, 22), String(Data.BALLS[ball_i]["desc"]), 13, Gui.DIM, 0, false)
+    g.button(Rect2(928, 624, 320, 62), "GO TO THE TOSS", _on_go_toss, true, 22)
+
+
+func _on_ball(i: int) -> void:
+    ball_i = i
+    _draw_setup.call_deferred()
 
 
 func _on_go_toss() -> void:
@@ -632,6 +642,7 @@ func _on_go_toss() -> void:
     cfg["pitch"] = Data.PITCHES[opt_pitch.selected]
     cfg["weather"] = Data.WEATHERS[opt_weather.selected]
     cfg["moon"] = opt_moon.selected
+    cfg["ball"] = ball_i
     cfg["user_order"] = user_order.duplicate()
     var oid: String = Data.TEAMS[int(cfg["opp_team"])]["id"]
     cfg["opp_order"] = Data.auto_order(Data.squads[oid])

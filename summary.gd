@@ -7,7 +7,7 @@ signal menu_pressed
 const Gui := preload("res://gui.gd")
 
 
-func _short(n: String) -> String:
+static func _short(n: String) -> String:
     var s: String = n.replace(" (c)", "").replace(" †", "")
     var p: PackedStringArray = s.split(" ")
     return ("%s. %s" % [p[0].left(1), p[-1]]).to_upper() if p.size() > 1 else s.to_upper()
@@ -23,6 +23,41 @@ func _logo(g, tex: Texture2D, r: Rect2) -> void:
     t.size = r.size
 
 
+static func _plain(n: String) -> String:
+    return n.replace(" (c)", "").replace(" †", "")
+
+
+## Player of the Match: most runs plus 22 a wicket, from the winning side if there is one.
+static func best_player(innings: Array, result: String) -> Dictionary:
+    var merit := {}
+    for i in mini(2, innings.size()):
+        var iv: Dictionary = innings[i]
+        var other: String = String(innings[1 - i]["team"]) if innings.size() > 1 else ""
+        for b in iv["batters"]:
+            var full: String = _plain(String(b["name"]))
+            var key: String = full + "|" + String(iv["team"])
+            merit[key] = merit.get(key, {"name": _short(full), "full": full, "team": String(iv["team"]), "pts": 0.0, "bat": "", "bowl": ""})
+            merit[key]["pts"] += float(b["r"])
+            merit[key]["bat"] = "%d (%d)" % [int(b["r"]), int(b["b"])]
+        for w in iv["bowlers"]:
+            var full2: String = _plain(String(w["name"]))
+            var key2: String = full2 + "|" + other
+            merit[key2] = merit.get(key2, {"name": _short(full2), "full": full2, "team": other, "pts": 0.0, "bat": "", "bowl": ""})
+            merit[key2]["pts"] += 22.0 * float(w["w"])
+            merit[key2]["bowl"] = "%d/%d (%s)" % [int(w["w"]), int(w["r"]), w["o"]]
+    var winner: String = ""
+    for iv2 in innings:
+        if result.begins_with(String(iv2["team"]) + " won"):
+            winner = String(iv2["team"])
+    var best: Dictionary = {}
+    for k in merit:
+        if winner != "" and merit[k]["team"] != winner:
+            continue
+        if best.is_empty() or merit[k]["pts"] > best["pts"]:
+            best = merit[k]
+    return best
+
+
 func build(innings: Array, result: String, logos: Array) -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     var g = Gui.new("bg_menu")
@@ -34,7 +69,6 @@ func build(innings: Array, result: String, logos: Array) -> void:
     g.label(Rect2(212, 24, 1010, 92), res, 34 if res.length() < 46 else 26)
     var bats: Array = []
     var bowls: Array = []
-    var merit := {}
     for i in mini(2, innings.size()):
         var iv: Dictionary = innings[i]
         var x: float = 32 + 620 * i
@@ -48,32 +82,37 @@ func build(innings: Array, result: String, logos: Array) -> void:
         for b in iv["batters"]:
             var n: String = _short(String(b["name"]))
             bats.append([int(b["r"]), int(b["b"]), n, String(iv["team"]), String(b["sr"]), String(b["how"]) == "not out"])
-            var key: String = n + "|" + String(iv["team"])
-            merit[key] = merit.get(key, {"name": n, "team": String(iv["team"]), "pts": 0.0, "bat": "", "bowl": ""})
-            merit[key]["pts"] += float(b["r"])
-            merit[key]["bat"] = "%d (%d)" % [int(b["r"]), int(b["b"])]
         for w in iv["bowlers"]:
             var n2: String = _short(String(w["name"]))
             bowls.append([int(w["w"]), int(w["r"]), n2, other, String(w["o"]), String(w["eco"])])
-            var key2: String = n2 + "|" + other
-            merit[key2] = merit.get(key2, {"name": n2, "team": other, "pts": 0.0, "bat": "", "bowl": ""})
-            merit[key2]["pts"] += 22.0 * float(w["w"])
-            merit[key2]["bowl"] = "%d/%d (%s)" % [int(w["w"]), int(w["r"]), w["o"]]
     bats.sort_custom(func(a, b): return a[0] > b[0])
     bowls.sort_custom(func(a, b): return a[0] > b[0] if a[0] != b[0] else a[1] < b[1])
-    var best: Dictionary = {}
-    var winner: String = ""
-    for iv2 in innings:
-        if result.begins_with(String(iv2["team"]) + " won"):
-            winner = String(iv2["team"])
-    for k in merit:
-        if winner != "" and merit[k]["team"] != winner:
-            continue
-        if best.is_empty() or merit[k]["pts"] > best["pts"]:
-            best = merit[k]
+    var best: Dictionary = best_player(innings, result)
     g.panel(Rect2(32, 240, 360, 350), Gui.PANEL, 14, Gui.ORANGE)
     g.label(Rect2(32, 252, 360, 24), "PLAYER OF THE MATCH", 13, Gui.ORANGE, 1)
-    g.icon(Rect2(156, 290, 112, 112), "fox")
+    var box := SubViewportContainer.new()
+    box.stretch = true
+    g.stage.add_child(box)
+    box.position = Vector2(132, 280)
+    box.size = Vector2(160, 134)
+    var vp := SubViewport.new()
+    vp.own_world_3d = true
+    vp.transparent_bg = true
+    box.add_child(vp)
+    var lamp := DirectionalLight3D.new()
+    lamp.rotation_degrees = Vector3(-35.0, 30.0, 0.0)
+    vp.add_child(lamp)
+    var env := WorldEnvironment.new()
+    env.environment = Environment.new()
+    env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    env.environment.ambient_light_color = Color(0.6, 0.6, 0.65)
+    vp.add_child(env)
+    vp.add_child(preload("res://ceremony.gd").cactus())
+    var view := Camera3D.new()
+    view.fov = 32.0
+    vp.add_child(view)
+    view.position = Vector3(0.0, 0.3, 0.78)
+    view.rotation.x = -atan(0.11 / 0.78)
     if not best.is_empty():
         g.label(Rect2(32, 416, 360, 36), best["name"], 27, Color.WHITE, 1)
         g.label(Rect2(32, 452, 360, 22), String(best["team"]).to_upper(), 13, Gui.DIM, 1)

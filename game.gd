@@ -60,6 +60,7 @@ var teams: Dictionary = {}          # "user"/"opp" -> {idx, name, code, c1, c2, 
 var staff: Dictionary = {}
 var ump_a: Node3D
 var ump_b: Node3D
+var referee: Node3D = null
 var all_actors: Array = []
 
 var ball = null                     # BallPhys
@@ -326,6 +327,10 @@ func _build_camera() -> void:
     cam.position = Vector3(0.0, 1.6, -5.0)
 
 
+func _ball_type() -> Dictionary:
+    return Data.BALLS[clampi(int(cfg.get("ball", 0)), 0, Data.BALLS.size() - 1)]
+
+
 func _build_ball() -> void:
     var sm := SphereMesh.new()
     sm.radius = 0.085
@@ -335,8 +340,7 @@ func _build_ball() -> void:
     ball_node = MeshInstance3D.new()
     ball_node.mesh = sm
     var m := StandardMaterial3D.new()
-    var white: bool = bool(cfg["weather"]["night"])
-    m.albedo_color = Color(0.97, 0.97, 0.95) if white else Color(0.85, 0.08, 0.08)
+    m.albedo_color = _ball_type()["color"]
     m.emission_enabled = true
     m.emission = m.albedo_color * 0.35
     ball_node.material_override = m
@@ -454,6 +458,11 @@ func _build_actors() -> void:
         add_child(u)
         u.rate = 0.0
         all_actors.append(u)
+    referee = Assets.make_actor(45, Color(0.09, 0.11, 0.2), Color(0.16, 0.16, 0.18), {})
+    add_child(referee)
+    referee.visible = false
+    referee.rate = 0.0
+    all_actors.append(referee)
     var sc: int = 42
     for side in ["user", "opp"]:
         var arr: Array = []
@@ -525,14 +534,16 @@ func _begin_toss() -> void:
     oa.rate = 0.0
     _clip(ua, ["general_idle"], true)
     _clip(oa, ["general_idle"], true)
-    _place(ump_a, Vector3(0.0, 0.0, 1.8), Vector3(0.0, 0.0, -1.0))
+    _place(referee, Vector3(0.0, 0.0, 1.5), Vector3(0.0, 0.0, -1.0))
+    _clip(referee, ["general_idle"], true)
+    _place(ump_a, Vector3(-2.6, 0.0, 2.6), Vector3(0.4, 0.0, -1.0))
     _clip(ump_a, ["umpire_idle"], true)
     stad.reset_stumps()
     coin = MeshInstance3D.new()
     var cm := CylinderMesh.new()
-    cm.top_radius = 0.09
-    cm.bottom_radius = 0.09
-    cm.height = 0.015
+    cm.top_radius = 0.055
+    cm.bottom_radius = 0.055
+    cm.height = 0.008
     coin.mesh = cm
     var m := StandardMaterial3D.new()
     m.albedo_color = Color(0.95, 0.8, 0.25)
@@ -559,23 +570,39 @@ func _captain(side: String) -> Dictionary:
     return teams[side]["order"][0]
 
 
+## The captain flicks the coin, it spins up, lands on the pitch, and the match referee reads it.
 func _flip_coin() -> void:
+    var thrower: Node3D = _actor_of(String(toss_state["tosser"]), _captain(String(toss_state["tosser"])))
+    var other: Node3D = _actor_of("opp" if String(toss_state["tosser"]) == "user" else "user", _captain("opp" if String(toss_state["tosser"]) == "user" else "user"))
+    var sgn: float = signf(thrower.position.x)
+    toss_state["from"] = Vector3(sgn * 0.8, 1.15, 0.0)
+    toss_state["to"] = Vector3(-sgn * 0.15, 0.012, 0.1)
+    _clip(thrower, ["umpire_signal_out_finger", "general_idle"], false, 1.6, 0.0, 0.2)
+    await get_tree().create_timer(0.35).timeout
     coin.visible = true
-    coin.position = Vector3(0.0, 1.2, 0.0)
+    coin.position = toss_state["from"]
     coin.rotation = Vector3.ZERO
     var tw := create_tween()
     tw.set_parallel(true)
-    tw.tween_property(coin, "rotation:x", TAU * 7.0 + (0.0 if bool(toss_state["result_heads"]) else PI), 1.6)
-    tw.tween_method(_coin_arc, 0.0, 1.0, 1.6)
+    tw.tween_property(coin, "rotation:x", TAU * 8.0 + (0.0 if bool(toss_state["result_heads"]) else PI), 1.8)
+    tw.tween_method(_coin_arc, 0.0, 1.0, 1.8)
     await tw.finished
+    Sfx.play("ui_click")
+    _clip(thrower, ["general_idle"], true, 1.0, 0.0, 0.3)
+    _clip(referee, ["general_disappointed_head_down", "general_idle"], false, 1.0, 0.0, 0.3)
+    await get_tree().create_timer(1.3).timeout
     var heads: bool = bool(toss_state["result_heads"])
-    mui.set_msg("It's %s!" % ("HEADS" if heads else "TAILS"))
-    await get_tree().create_timer(1.2).timeout
+    mui.set_msg("Match referee: it's %s!" % ("HEADS" if heads else "TAILS"))
+    _clip(referee, ["general_idle"], true, 1.0, 0.0, 0.3)
+    _clip(other, ["general_idle"], true)
+    await get_tree().create_timer(1.6).timeout
     _toss_decided()
 
 
 func _coin_arc(f: float) -> void:
-    coin.position.y = 1.2 + 2.6 * 4.0 * f * (1.0 - f)
+    var p: Vector3 = (toss_state["from"] as Vector3).lerp(toss_state["to"], f)
+    p.y += 2.0 * 4.0 * f * (1.0 - f)
+    coin.position = p
 
 
 func _toss_decided() -> void:
@@ -586,8 +613,8 @@ func _toss_decided() -> void:
     var caller: String = "opp" if tosser == "user" else "user"
     var winner: String = caller if caller_wins else tosser
     toss_state["winner"] = winner
-    coin.visible = false
     mui.set_msg("")
+    _clip(referee, ["umpire_signal_bye", "general_idle"], false, 1.0, 0.0, 0.3)
     if winner == "user":
         mui.ask("toss_choice", "You won the toss!", "What do you want to do first?\n%s | %s" % [cfg["pitch"]["name"], cfg["weather"]["name"]], ["Bat first", "Bowl first"], 70.0)
     else:
@@ -598,6 +625,14 @@ func _toss_decided() -> void:
 
 
 func _after_toss(user_bats: bool) -> void:
+    if st == St.TOSS and toss_state.has("winner"):
+        var side: String = String(toss_state["winner"])
+        var bats: bool = user_bats if side == "user" else not user_bats
+        mui.set_msg("%s: \"We will %s first.\"" % [_captain(side)["name"], "bat" if bats else "bowl"])
+        await get_tree().create_timer(2.2).timeout
+        mui.set_msg("")
+    if coin != null and is_instance_valid(coin):
+        coin.visible = false
     bat_side = "user" if user_bats else "opp"
     bowl_side = "opp" if user_bats else "user"
     innings_done.clear()
@@ -1331,7 +1366,7 @@ func _update_radar(delta: float) -> void:
     radar_t = 0.0
     var show: bool = st != St.LOADING and st != St.TOSS and keeper_a != null and not fielders.is_empty()
     var covered: bool = (rp != null and rp.active) or (tv != null and tv.active)
-    radar.visible = show and not covered and field_overlay == null and (bp_view == null or not is_instance_valid(bp_view))
+    radar.visible = show and ceremony == null and not covered and field_overlay == null and (bp_view == null or not is_instance_valid(bp_view))
     if not radar.visible:
         return
     var pts: Array = []
@@ -1451,11 +1486,14 @@ func _make_ball(bowler: Dictionary, speed: float, target: Vector3, swing: int, s
     b.bounce_var = rng_var
     var off: float = off_sign
     if not spin:
-        var fresh: float = clampf(1.0 - age / 16.0, 0.25, 1.0)
-        var base: float = 5.0 * float(w["swing"]) * float(pitch["swing"]) * clampf(speed / 36.0, 0.7, 1.1) * (0.6 + 0.4 * skill)
+        var kind: Dictionary = _ball_type()
+        # the pink ball does more once the lights take over
+        var dusk: float = 1.12 if kind["name"] == "Pink ball" and bool(w["night"]) else 1.0
+        var fresh: float = clampf(1.0 - age / (float(kind["shine"]) + 4.0), 0.25, 1.0)
+        var base: float = 5.0 * float(kind["swing"]) * dusk * float(w["swing"]) * float(pitch["swing"]) * clampf(speed / 36.0, 0.7, 1.1) * (0.6 + 0.4 * skill)
         var rev: float = 0.0
         if age >= 12.0 and speed >= 33.0 and not bool(w["rain"]):
-            rev = clampf((age - 12.0) / 6.0, 0.0, 1.0)
+            rev = clampf((age - 12.0) / 6.0, 0.0, 1.0) * float(kind["reverse"])
         var amt: float = base * fresh * (1.0 - rev) - base * 0.8 * rev
         # swing: +1 = into the batter (toward his leg side), -1 = away (toward his off side)
         var dir_x: float = -off * float(swing)
@@ -1464,7 +1502,7 @@ func _make_ball(bowler: Dictionary, speed: float, target: Vector3, swing: int, s
             var sgn: float = 1.0 if randf() < 0.5 else -1.0
             if swing != 0 and randf() < 0.6:
                 sgn = dir_x
-            b.seam_kick = sgn * float(pitch["seam"]) * randf_range(0.3, 1.1) * (0.5 + 0.5 * skill)
+            b.seam_kick = sgn * float(pitch["seam"]) * float(kind["seam"]) * dusk * randf_range(0.3, 1.1) * (0.5 + 0.5 * skill)
     else:
         var away: bool = bool(info["away"])
         var toward_off: bool = away
@@ -2134,8 +2172,10 @@ func _update_camera(delta: float) -> void:
     var want_look: Vector3 = pose[1]
     var want_fov: float = pose[2]
     if st == St.TOSS:
-        want_pos = Vector3(0.0, 1.7, -4.6)
-        want_look = Vector3(0.0, 1.35, 0.0)
+        want_pos = Vector3(0.0, 1.8, -4.6)
+        want_look = Vector3(0.0, 1.1, 0.0)
+        if coin != null and is_instance_valid(coin) and coin.visible:
+            want_look = Vector3(coin.position.x * 0.5, clampf(coin.position.y, 0.5, 2.4), 0.0)
         want_fov = 42.0
     elif st == St.PLAY and ball != null:
         var bp: Vector3 = ball.p
@@ -3724,7 +3764,61 @@ func _ask_break() -> void:
     mui.ask("break", "Innings break", break_text, ["Start the second innings", "View scorecard"], 120.0)
 
 
+var presented: bool = false
+var ceremony: Node3D = null
+
+
+## The presentation on the field, then the result screen.
+func _present() -> void:
+    presented = true
+    var best: Dictionary = SummaryS.best_player(_scorecard_data(), result_text)
+    var win_side: String = ""
+    for side in ["user", "opp"]:
+        if result_text.begins_with(String(teams[side]["name"]) + " won"):
+            win_side = side
+    var star_side: String = win_side
+    for side in ["user", "opp"]:
+        if not best.is_empty() and String(teams[side]["name"]) == String(best["team"]):
+            star_side = side
+    if best.is_empty() or star_side == "" or not teams[star_side]["actors"].has(String(best["full"])):
+        _ask_done()
+        return
+    var first: String = win_side if win_side != "" else star_side
+    var second: String = "opp" if first == "user" else "user"
+    mui.visible = false
+    if radar != null:
+        radar.visible = false
+    for a in all_actors:
+        a.visible = false
+    var winners: Array = []
+    for p in teams[first]["order"]:
+        winners.append(_actor_of(first, p))
+    var line: String = "  ·  ".join(PackedStringArray([best["bat"], best["bowl"]].filter(func(t): return t != "")))
+    ceremony = preload("res://ceremony.gd").new()
+    add_child(ceremony)
+    ceremony.done.connect(func() -> void:
+        ceremony.queue_free()
+        ceremony = null
+        for a in all_actors:
+            a.visible = false
+        cam.current = true
+        mui.visible = true
+        _ask_done())
+    ceremony.start(self, {"winners": winners, "captain_w": _actor_of(first, _captain(first)), "captain_l": _actor_of(second, _captain(second)),
+        "star": teams[star_side]["actors"][String(best["full"])], "star_name": String(best["full"]), "star_line": line, "result": result_text,
+        "winner_name": String(teams[first]["name"]), "loser_name": String(teams[second]["name"]), "presenter": referee,
+        "final": cfg.has("tour") and int(cfg["tour"].get("round", 0)) < 0 and win_side != ""})
+
+
 func _ask_done() -> void:
+    if ceremony != null:
+        return
+    if bp_view != null and is_instance_valid(bp_view):
+        bp_view.queue_free()
+        bp_view = null
+    if not presented and not cfg.get("nets", false) and not "autofull" in OS.get_cmdline_user_args():
+        _present()
+        return
     mui.hide_board()
     if sum_view != null:
         sum_view.queue_free()
