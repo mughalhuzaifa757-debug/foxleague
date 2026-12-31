@@ -1710,6 +1710,9 @@ func free_hit_blocked() -> bool:
 func _release_ball() -> void:
     _walk_in_stop()
     st = St.FLIGHT
+    if no_ball:
+        stad.show_message("NO BALL", Color(0.98, 0.75, 0.2))
+        mui.set_msg("NO BALL - front foot over the line. Free hit next")
     _clip(batter_a, ["bat_stance_ready_trigger", "bat_stance_idle"], false, 1.0, 0.0, 0.2)
     ball_node.visible = true
     ball_shadow.visible = true
@@ -2653,7 +2656,37 @@ func _clear_early_run() -> void:
     _clip(nonstriker_a, ["general_idle"], true, 1.0, 0.0, 0.2)
 
 
-func _catch(f: Node3D) -> void:
+## Taken inches off the grass: the umpires ask whether it carried. It did if the ball was still clear of the turf.
+func _refer_low_catch(f: Node3D) -> void:
+    var h: float = ball.p.y
+    var carried: bool = h >= 0.27
+    _clear_early_run()
+    reviewing = true
+    st = St.RESULT
+    result_timer = 99.0
+    ball_node.visible = false
+    ball_shadow.visible = false
+    _stop_chasers(f)
+    f.position = Vector3(ball.p.x, 0.0, ball.p.z)
+    _clip(f, ["field_catch_low"], false, 1.0, 0.0, 0.1)
+    mui.set_msg("Low catch - did it carry?")
+    await _third_umpire("rv_caught", {"title": "UMPIRE REVIEW  ·  CATCH", "note": "CLEAN CATCH CHECK", "diagram": "catch", "height": h,
+        "lines": ["FRONT FOOT: FAIR DELIVERY"],
+        "rows": [["HEIGHT WHEN TAKEN", "%d CM" % int(h * 100.0), Color("1f9d55") if carried else Color("e02d3c")], ["BALL ON THE GRASS", "NO" if carried else "YES", Color("1f9d55") if carried else Color("e02d3c")]],
+        "decision": "OUT" if carried else "NOT OUT"})
+    reviewing = false
+    if carried:
+        skip_replay = true
+        _catch(f, true)
+        skip_replay = false
+    else:
+        _finish_ball({"runs": 0, "text": "Not out - it did not carry", "legal": true, "fielded_by": f, "no_anim": true})
+
+
+func _catch(f: Node3D, checked: bool = false) -> void:
+    if not checked and ball.p.y < 0.45 and f != keeper_a and not free_hit and not no_ball and not cfg.get("nets", false):
+        _refer_low_catch(f)
+        return
     if not (free_hit or no_ball):
         _clear_early_run()
     st = St.RESULT
@@ -2721,6 +2754,9 @@ func _pickup(f: Node3D) -> void:
 
 func _fielded(f: Node3D) -> void:
     st = St.RESULT
+    if Vector2(ball.p.x, ball.p.z).length() > BOUNDARY - 2.0:
+        stad.show_message("SAVED - NO FOUR", Color(0.35, 0.95, 0.55))
+        mui.set_msg("Boundary check: stopped inside the rope")
     var d: float = Vector2(f.position.x, f.position.z - keeper_a.position.z).length()
     if bat_side == "user":
         _begin_run_phase(f, d)
@@ -3736,8 +3772,14 @@ func _over_complete() -> void:
     _swap_strike()
     if tv != null:
         _tv_play([tv.wide(Vector3(-30.0, 20.0, -38.0), Vector3(0.0, 0.0, 2.0), 46.0, 2.8, {"title": "END OF OVER %d   %s %d/%d" % [int(inn["balls"]) / 6, inn["code"], int(inn["runs"]), int(inn["wkts"])],
-            "sub": "%d run%s:  %s" % [runs, "" if runs == 1 else "s", over_balls], "line": "%s  %d-%d  (%s ov)" % [cur_bowler["name"], int(bs["w"]), int(bs["r"]), _overs_text(int(bs["b"]))]})])
-        await get_tree().create_timer(2.8, false).timeout
+            "sub": "%d run%s:  %s" % [runs, "" if runs == 1 else "s", over_balls], "line": "%s  %d-%d  (%s ov)" % [cur_bowler["name"], int(bs["w"]), int(bs["r"]), _overs_text(int(bs["b"]))]}),
+            tv.close(batter_a, 5.0, 1.7, 0.9, 27.0, 2.0, {"title": teams[bat_side]["order"][int(inn["striker"])]["name"], "sub": "%d (%d) on strike" % [int(inn["stats"][int(inn["striker"])]["runs"]), int(inn["stats"][int(inn["striker"])]["balls"])]}),
+            tv.close(bowler_a, 5.5, 1.6, -1.2, 29.0, 1.8, {"title": cur_bowler["name"], "sub": "%d-%d in %s overs" % [int(bs["w"]), int(bs["r"]), _overs_text(int(bs["b"]))]})])
+        # a tap skips the cutaways, so do not keep him waiting after that
+        var waited: float = 0.0
+        while waited < 6.6 and (waited < 0.4 or (tv.active and tv.enabled)):
+            await get_tree().create_timer(0.1, false).timeout
+            waited += 0.1
     else:
         mui.set_msg("End of over %d" % (int(inn["balls"]) / 6), "%s %d/%d" % [inn["code"], int(inn["runs"]), int(inn["wkts"])])
         await get_tree().create_timer(1.6, false).timeout

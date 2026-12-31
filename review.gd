@@ -56,7 +56,7 @@ func open(d: Dictionary) -> void:
         pills.append(g.panel(Rect2(342, y + 20, 206, 44), GREY, 12))
         pill_lbls.append(g.label(Rect2(342, y + 20, 206, 44), "CHECKING...", 15, Gui.DIM, 1))
     g.panel(Rect2(616, 116, 632, 380))
-    var titles := {"track": "TOP-DOWN BALL TRACK & STUMP ZONE", "edge": "ULTRA EDGE", "crease": "SQUARE-ON AT THE CREASE"}
+    var titles := {"track": "TOP-DOWN BALL TRACK & STUMP ZONE", "edge": "ULTRA EDGE", "crease": "SQUARE-ON AT THE CREASE", "catch": "LOW CATCH: BALL AND GRASS"}
     g.label(Rect2(640, 136, 584, 24), titles[String(d["diagram"])], 14, Gui.ORANGE)
     diagram = Control.new()
     diagram.position = Vector2(640, 174)
@@ -116,6 +116,8 @@ func _draw_diagram(c: Control) -> void:
             _draw_edge(c)
         "crease":
             _draw_crease(c)
+        "catch":
+            _draw_catch(c)
 
 
 ## Seen from above, bowler on the left. The width is stretched five times so the line can be read.
@@ -168,6 +170,20 @@ func _draw_edge(c: Control) -> void:
 
 
 ## The crease from square on: the batter is safe only with bat or body grounded beyond the line.
+## The ball dropping into the hands, with the gap left to the turf when it was taken.
+func _draw_catch(c: Control) -> void:
+    var h: float = float(data["height"])
+    var carried: bool = String(data["decision"]) == "OUT"
+    c.draw_rect(Rect2(0, 236, 584, 64), Color(0.16, 0.42, 0.18))
+    var k: float = _shown()
+    var end := Vector2(380.0, 236.0 - clampf(h, 0.0, 0.5) * 300.0 - 9.0)
+    var at: Vector2 = Vector2(80.0, 60.0).lerp(end, clampf(k * 1.4, 0.0, 1.0))
+    c.draw_arc(end + Vector2(8, 2), 24.0, 0.2, PI - 0.2, 16, Color(0.86, 0.72, 0.5), 10.0)
+    c.draw_circle(at, 11.0, Color(0.9, 0.9, 0.95))
+    if k > 0.75:
+        c.draw_string(Gui.bold(), Vector2(20, 44), "%d cm above the grass" % int(h * 100.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, GREEN if carried else RED)
+
+
 func _draw_crease(c: Control) -> void:
     var gap: float = float(data["gap"])    # metres short of the line; negative = home
     c.draw_rect(Rect2(0, 210, 584, 90), Color(0.55, 0.47, 0.32))
