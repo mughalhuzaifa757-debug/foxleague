@@ -42,19 +42,20 @@ uniform float beard_cheek = 0.0;
 uniform float beard_chin = 0.0;
 uniform float beard_tache = 0.0;
 
-vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float grain(vec2 p) {
     vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 float inside(float d, float soft) { return 1.0 - smoothstep(-soft, soft, d); }
+// colours written as screen (sRGB) values, whichever space the renderer lights in
+vec3 paint(vec3 c, bool srgb) { return srgb ? c : pow(c, vec3(2.2)); }
 
 void fragment() {
     vec4 t = texture(albedo_tex, UV);
     vec3 col = t.rgb * tone.rgb;
-    float v = pow(max(t.r, 0.0), 0.4545) * 255.0 / 60.0;
-    vec3 hair = hair_col.rgb * v * v;
+    float v = (OUTPUT_IS_SRGB ? t.r : pow(max(t.r, 0.0), 0.4545)) * 255.0 / 60.0;
+    vec3 hair = hair_col.rgb * (OUTPUT_IS_SRGB ? v : v * v);
     col = mix(col, hair, t.a * hair_cover);
 
     vec2 p = UV2;
@@ -64,7 +65,7 @@ void fragment() {
     float aa = max(fwidth(x) + fwidth(y), 0.00025) * 0.7;
     float face = COLOR.r;
     if (face > 0.01 && ax < 0.075 && y > 1.43 && y < 1.61) {
-        vec3 dark = mix(hair_col.rgb, lin(vec3(0.09, 0.06, 0.05)), 0.35);
+        vec3 dark = mix(hair_col.rgb, paint(vec3(0.09, 0.06, 0.05), OUTPUT_IS_SRGB), 0.35);
 
         // beard and moustache
         float skin_only = 1.0 - t.a * hair_cover;
@@ -99,8 +100,8 @@ void fragment() {
         // lids: a soft crease above and the shade of the socket
         col *= 1.0 - 0.3 * inside(abs(dy - up - 0.0032) - 0.0006, 0.0009) * span * k * face;
         col = mix(col, col * vec3(1.07, 1.03, 1.0), inside(abs(dy - up - 0.0014) - 0.0009, 0.0008) * span * k * face);
-        vec3 eye = lin(vec3(0.80, 0.76, 0.73)) * (0.5 + 0.5 * smoothstep(0.0, 0.7, k));
-        eye = mix(eye, lin(vec3(0.72, 0.45, 0.42)), smoothstep(0.0075, 0.012, -dx) * 0.6);
+        vec3 eye = paint(vec3(0.80, 0.76, 0.73), OUTPUT_IS_SRGB) * (0.5 + 0.5 * smoothstep(0.0, 0.7, k));
+        eye = mix(eye, paint(vec3(0.72, 0.45, 0.42), OUTPUT_IS_SRGB), smoothstep(0.0075, 0.012, -dx) * 0.6);
         vec2 ip = vec2(dx + 0.0001, y - 1.5568);
         float r = length(ip);
         vec3 iris = eye_col.rgb * (0.75 + 0.5 * grain(vec2(atan(ip.y, ip.x) * 9.0, 0.0)));
@@ -112,9 +113,9 @@ void fragment() {
         eye *= 1.0 - 0.45 * smoothstep(up - 0.0024, up, dy);
         col = mix(col, eye, open * face);
         float lash = inside(abs(dy - up - 0.0003) - 0.00075, aa) * inside(abs(dx) - w - 0.0008, aa);
-        col = mix(col, lin(vec3(0.11, 0.07, 0.05)), lash * 0.92 * face);
+        col = mix(col, paint(vec3(0.11, 0.07, 0.05), OUTPUT_IS_SRGB), lash * 0.92 * face);
         float under = inside(abs(dy + low + 0.0002) - 0.00035, aa) * span;
-        col = mix(col, lin(vec3(0.36, 0.2, 0.16)), under * 0.55 * face);
+        col = mix(col, paint(vec3(0.36, 0.2, 0.16), OUTPUT_IS_SRGB), under * 0.55 * face);
     }
     ALBEDO = col;
     ROUGHNESS = 0.9;
@@ -290,7 +291,7 @@ static func _morph(src: ArrayMesh, skin_surface: int, img: Image, hair: int, nos
                         2:
                             d += (p - c) * 0.24 * near
                         3:
-                            d.x += signf(x) * maxf(absf(x) - 0.068, 0.0) * 0.8 * near
+                            d.x += signf(x) * maxf(absf(x) - 0.068, 0.0) * 0.5 * near
                 if jaw != 0:
                     var low: float = smoothstep(1.445, 1.475, p.y) * (1.0 - smoothstep(1.52, 1.56, p.y))
                     d.x += x * (0.09 if jaw == 1 else -0.08) * low

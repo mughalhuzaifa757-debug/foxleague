@@ -260,7 +260,9 @@ func _offset_mesh(mi: MeshInstance3D, off: float) -> ArrayMesh:
             for j in per:
                 if keep.has(int(bones[i * per + j])):
                     held += float(w[i * per + j])
-            v[i] += (sum[v[i]] as Vector3).normalized() * off * clampf(1.0 - held, 0.0, 1.0)
+            # the head keeps its shape: pushing it out turns the nose and lips into blobs
+            var neck: float = 1.0 - smoothstep(1.43, 1.49, v[i].y)
+            v[i] += (sum[v[i]] as Vector3).normalized() * off * clampf(1.0 - held, 0.0, 1.0) * neck
         a[Mesh.ARRAY_VERTEX] = v
         var flags: int = src.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
         out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, flags)

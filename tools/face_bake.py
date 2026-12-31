@@ -79,7 +79,7 @@ def bake(glb):
     pos = np.full((size, size, 3), np.nan)
     best = np.full((size, size), -1e9)
     for f in F:
-        if P[f, 1].max() < 1.44 or np.abs(P[f, 0]).max() > 0.16:
+        if P[f, 1].max() < 1.34 or np.abs(P[f, 0]).max() > 0.16:
             continue
         a, b, c = UV[f] * size - 0.5
         d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
@@ -155,6 +155,9 @@ def bake(glb):
     out = out * (1 - hm[:, None]) + hairv[:, None] * hm[:, None]
     neck = smooth(1.447, 1.485, y)[:, None]
     out = col * (1 - neck) + out * neck
+    # scraps of white collar painted on the neck
+    bleed = (y < 1.51) & (lum > 160) & (col[:, 0] - col[:, 2] < 34)
+    out[bleed] = skin[bleed] * 0.9
     rgba = np.zeros((size, size, 4), np.uint8)
     rgba[:, :, :3] = tex
     rgba[ys, xs, :3] = np.clip(out, 0, 255)
