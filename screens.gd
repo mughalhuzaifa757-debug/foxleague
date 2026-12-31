@@ -23,7 +23,9 @@ var user_order: Array = []
 const SHAPES := ["slim", "medium", "heavy"]
 const SWATCHES := [Color(0.94, 0.78, 0.66), Color(0.86, 0.68, 0.54), Color(0.76, 0.58, 0.44), Color(0.66, 0.48, 0.35), Color(0.50, 0.35, 0.25), Color(0.34, 0.23, 0.17)]
 var ball_i: int = 0
-var ed_look: Dictionary = {"shape": "", "height": 0.0, "skin": -1}
+var ed_look: Dictionary = {"shape": "", "height": 0.0, "skin": -1, "face": {}}
+const FaceS := preload("res://face.gd")
+var ed_face_lbls: Dictionary = {}
 var ed_tabs: Array = []
 var ed_height_lbl: Label
 var opt_overs: OptionButton
@@ -330,8 +332,8 @@ func _build_editor() -> void:
     g.button(Rect2(208, 528, 148, 52), "LOOK ›", _on_look.bind(1), false, 15)
     ed_info = g.label(Rect2(32, 604, 340, 48), "", 13, Gui.DIM, 1, false)
     g.panel(Rect2(392, 108, 856, 488))
-    for k in 2:
-        ed_btns["tab%d" % k] = g.button(Rect2(392 + 216 * k, 620, 208, 68), ["DETAILS", "APPEARANCE"][k], _show_tab.bind(k), false, 16)
+    for k in 3:
+        ed_btns["tab%d" % k] = g.button(Rect2(392 + 148 * k, 620, 140, 68), ["DETAILS", "BODY", "FACE"][k], _show_tab.bind(k), false, 16)
     var mark: int = g.stage.get_child_count()
     g.label(Rect2(416, 122, 200, 22), "NAME", 13, Gui.ORANGE)
     ed_name = LineEdit.new()
@@ -375,15 +377,36 @@ func _build_editor() -> void:
         var sw: Button = g.button(Rect2(416 + 136 * k, 378, 120, 62), "", _on_skin.bind(k), false, 15)
         ed_btns["skin%d" % k] = sw
     g.button(Rect2(416, 476, 300, 52), "USE THE PRESET LOOK", _on_look_preset, false, 14)
-    g.label(Rect2(736, 476, 490, 52), "Face, hair and ear choices need new 3D parts, so they are not here yet.", 13, Gui.DIM, 0, false)
+    g.label(Rect2(736, 476, 490, 52), "Hair, eyes, beard, nose and ears are on the FACE tab.", 13, Gui.DIM, 0, false)
     ed_tabs[1] = g.stage.get_children().slice(mark)
+    mark = g.stage.get_child_count()
+    var row: int = 0
+    for key in FaceS.OPTIONS:
+        var x: float = 416.0 + 414.0 * (row % 2)
+        var y: float = 122.0 + 86.0 * (row / 2)
+        g.label(Rect2(x, y, 300, 22), String(FaceS.LABELS[key]), 13, Gui.ORANGE)
+        g.button(Rect2(x, y + 24, 64, 52), "‹", _on_face.bind(key, -1), false, 24)
+        ed_face_lbls[key] = g.label(Rect2(x + 70, y + 24, 256, 52), "", 18, Color.WHITE, 1)
+        g.button(Rect2(x + 332, y + 24, 64, 52), "›", _on_face.bind(key, 1), false, 24)
+        row += 1
+    ed_tabs.append(g.stage.get_children().slice(mark))
     ed_msg = g.label(Rect2(416, 556, 810, 28), "", 15, Gui.ORANGE)
     g.button(Rect2(838, 620, 160, 68), "CANCEL", _on_edit_cancel, false, 18)
     g.button(Rect2(1008, 620, 240, 68), "SAVE", _on_edit_save, true, 22)
 
 
+func _on_face(key: String, d: int) -> void:
+    var shown: Dictionary = _shown_look()["face"]
+    var chosen: Dictionary = (ed_look["face"] as Dictionary).duplicate()
+    chosen[key] = posmod(int(shown[key]) + d, (FaceS.OPTIONS[key] as Array).size())
+    ed_look["face"] = chosen
+    _refresh_look()
+
+
 func _show_tab(t: int) -> void:
-    for k in 2:
+    if ed_preview != null and ed_preview.has_method("zoom_face"):
+        ed_preview.zoom_face(t == 2)
+    for k in 3:
         for c in ed_tabs[k]:
             (c as Control).visible = k == t
         _lit(ed_btns["tab%d" % k], k == t)
@@ -396,6 +419,7 @@ func _shown_look() -> Dictionary:
         "shape": ed_look["shape"] if ed_look["shape"] != "" else String(c.get("build", "medium")),
         "height": ed_look["height"] if ed_look["height"] > 0.0 else float(c.get("height", 1.75)),
         "skin": ed_look["skin"] if ed_look["skin"] >= 0 else int(c.get("skinTone", 3)),
+        "face": FaceS.face_of(clampi(ed_char, 0, maxi(Assets.char_info.size() - 1, 0)), ed_look["face"]),
     }
 
 
@@ -415,7 +439,7 @@ func _on_skin(v: int) -> void:
 
 
 func _on_look_preset() -> void:
-    ed_look = {"shape": "", "height": 0.0, "skin": -1}
+    ed_look = {"shape": "", "height": 0.0, "skin": -1, "face": {}}
     _refresh_look()
 
 
@@ -471,6 +495,8 @@ func _refresh_look() -> void:
     var look: Dictionary = _shown_look()
     ed_info.text = "Look %d of 50\n%s build, %.2f m tall" % [ed_char + 1, String(look["shape"]).capitalize(), float(look["height"])]
     ed_height_lbl.text = "%.2f m" % float(look["height"])
+    for key in ed_face_lbls:
+        (ed_face_lbls[key] as Label).text = String(FaceS.OPTIONS[key][int(look["face"][key])])
     for k in SHAPES.size():
         _lit(ed_btns["shape%d" % k], look["shape"] == SHAPES[k])
     for k in SWATCHES.size():
@@ -517,7 +543,7 @@ func _on_edit_save() -> void:
     ed_player["role"] = _derive_role(ed_player, is_keeper)
     ed_player["name"] = nm
     ed_player["char"] = ed_char
-    for key in ["shape", "height", "skin"]:
+    for key in ["shape", "height", "skin", "face"]:
         ed_player[key] = ed_look[key]
     ed_player["left"] = ed_left.selected == 1
     for q in squad:

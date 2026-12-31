@@ -3,6 +3,8 @@ extends SubViewportContainer
 
 var vp: SubViewport
 var actor: Node3D = null
+var cam: Camera3D
+var face_view: bool = false
 
 
 func _ready() -> void:
@@ -25,12 +27,26 @@ func _ready() -> void:
     var sun := DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-35.0, 25.0, 0.0)
     vp.add_child(sun)
-    var cam := Camera3D.new()
-    cam.fov = 38.0
-    cam.position = Vector3(0.0, 1.0, 3.3)
+    cam = Camera3D.new()
     vp.add_child(cam)
-    cam.look_at(Vector3(0.0, 0.9, 0.0), Vector3.UP)
+    _aim()
     cam.current = true
+
+
+## Close in on the head for the face choices, or show the whole player.
+func zoom_face(on: bool) -> void:
+    face_view = on
+    _aim()
+
+
+func _aim() -> void:
+    if cam == null:
+        return
+    var h: float = float(actor.body_height) if actor != null else 1.75
+    var at := Vector3(0.0, h * 0.92, 0.0) if face_view else Vector3(0.0, 0.9, 0.0)
+    cam.fov = 13.0 if face_view else 38.0
+    cam.position = Vector3(0.0, at.y if face_view else 1.0, 1.9 if face_view else 3.3)
+    cam.look_at(at, Vector3.UP)
 
 
 func show_player(char_index: int, c1: Color, c2: Color, left: bool, look: Dictionary = {}) -> void:
@@ -45,6 +61,7 @@ func show_player(char_index: int, c1: Color, c2: Color, left: bool, look: Dictio
     actor.face_dir(Vector3(sin(0.35), 0.0, cos(0.35)))
     if actor.has_method("play"):
         actor.play("general_idle", true, 1.0, 0.0, 0.0)
+    _aim()
 
 
 func _process(delta: float) -> void:

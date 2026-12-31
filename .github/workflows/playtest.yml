@@ -36,6 +36,11 @@ jobs:
           timeout 240 xvfb-run -a -s "-screen 0 1536x720x24" godot --rendering-driver opengl3 --audio-driver Dummy --resolution 1536x720 --fixed-fps 20 -- autotest > shots/run.log 2>&1 || true
           cat shots/run.log | tail -80
 
+      - name: Render sample faces
+        run: |
+          timeout 120 xvfb-run -a -s "-screen 0 1536x720x24" godot --rendering-driver opengl3 --audio-driver Dummy -s res://tools/face_shots.gd > shots/faces.log 2>&1 || true
+          cat shots/faces.log | tail -40
+
       - name: Save screenshots to a branch
         run: |
           git config --global --add safe.directory "$PWD"

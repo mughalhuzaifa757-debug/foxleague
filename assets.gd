@@ -165,6 +165,7 @@ func tint(root: Node, c1: Color, c2: Color, is_char: bool) -> void:
             mi.set_surface_override_material(i, dup)
 
 
+const FaceS := preload("res://face.gd")
 const SKIN_TONES := [Color(1.55, 1.4, 1.3), Color(1.35, 1.22, 1.12), Color(1.15, 1.07, 1.02), Color(1.0, 1.0, 1.0), Color(0.75, 0.7, 0.7), Color(0.5, 0.47, 0.5)]
 
 
@@ -299,6 +300,13 @@ func make_actor(char_index: int, c1: Color, c2: Color, opts: Dictionary = {}) ->
     if new_body:
         var skin: int = int(opts.get("skin", -1))
         tone_skin(scene, skin if skin >= 0 else int(char_info[ci].get("skinTone", 3)))
+        var hatted: bool = false
+        for g in opts.get("gear", []):
+            hatted = hatted or String(g).contains("helmet") or String(g).contains("cap") or String(g).contains("hat")
+        var shape_name: String = String(opts.get("shape", ""))
+        if shape_name == "":
+            shape_name = String(char_info[ci].get("build", "medium"))
+        FaceS.apply(scene, lod_fn, shape_name, FaceS.face_of(ci, opts.get("face", {})), hatted)
         scene.scale = Vector3.ONE * (ch / 1.684)
     actor.setup(scene, ch)
     if opts.get("left_handed", false):

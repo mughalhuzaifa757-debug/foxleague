@@ -185,7 +185,7 @@ const EDIT_PATH := "user://fox_squad.json"
 
 ## A player's own body choices from the editor; anything not chosen follows the preset look.
 func look_of(p: Dictionary) -> Dictionary:
-    return {"shape": String(p.get("shape", "")), "height": float(p.get("height", 0.0)), "skin": int(p.get("skin", -1))}
+    return {"shape": String(p.get("shape", "")), "height": float(p.get("height", 0.0)), "skin": int(p.get("skin", -1)), "face": (p.get("face", {}) as Dictionary).duplicate()}
 
 
 func save_edits() -> void:
@@ -194,7 +194,7 @@ func save_edits() -> void:
         var arr: Array = []
         for p in squads[id]:
             arr.append({"name": p["name"], "char": p["char"], "left": p["left"], "role": p["role"], "btype": p["btype"], "captain": p["captain"], "bat": p["bat"], "bowl": p["bowl"],
-                "shape": p.get("shape", ""), "height": p.get("height", 0.0), "skin": p.get("skin", -1)})
+                "shape": p.get("shape", ""), "height": p.get("height", 0.0), "skin": p.get("skin", -1), "face": p.get("face", {})})
         out[id] = arr
     var f := FileAccess.open(EDIT_PATH, FileAccess.WRITE)
     if f != null:
@@ -228,6 +228,8 @@ func _load_edits() -> void:
             sq[k]["shape"] = String(e.get("shape", ""))
             sq[k]["height"] = float(e.get("height", 0.0))
             sq[k]["skin"] = int(e.get("skin", -1))
+            var fc: Variant = e.get("face", {})
+            sq[k]["face"] = fc if typeof(fc) == TYPE_DICTIONARY else {}
 
 
 func reset_team(id: String) -> void:
