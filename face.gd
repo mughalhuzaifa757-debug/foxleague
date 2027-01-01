@@ -301,6 +301,7 @@ static func _morph(src: ArrayMesh, skin_surface: int, img: Image, hair: int, nos
             a[Mesh.ARRAY_COLOR] = col
         var flags: int = src.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
         out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, flags)
-        out.surface_set_material(s, src.surface_get_material(s))
+        # no material on the shared mesh: it would keep the first player's textures in memory;
+        # every surface already has the player's own override material
         out.surface_set_name(s, src.surface_get_name(s))
     return out
