@@ -53,17 +53,13 @@ const SEQ := {
     "four": [[7, "rel", -30, "end", 0, 0.8], [5, "hit", -18, "hit", 14, 0.4], [-1, "hit", 0, "end", 0, 0.75]],
     "six": [[7, "rel", -30, "hit", 24, 0.85], [5, "hit", -18, "hit", 14, 0.4], [-1, "hit", 0, "end", 0, 0.75]],
     "bowled": [[7, "rel", -36, "hit", 14, 0.85], [23, "hit", -16, "hit", 30, 0.4], [5, "hit", -14, "hit", 26, 0.4]],
-    "caught": [[7, "rel", -30, "end", 0, 0.8], [5, "hit", -16, "hit", 12, 0.4], [-1, "hit", 0, "end", 0, 0.85]],
+    "caught": [[7, "rel", -30, "end", 0, 0.8], [5, "hit", -16, "hit", 12, 0.4], [-1, "hit", 0, "end", 0, 0.85], [-2, "end", -24, "end", 0, 0.3]],
+    "noball": [[31, "rel", -16, "rel", 3, 0.25]],
     "stumped": [[7, "rel", -30, "break", 10, 0.85], [24, "hit", -14, "break", 15, 0.35], [21, "hit", -10, "break", 15, 0.4]],
     "runout": [[7, "rel", -20, "break", 10, 0.9], [24, "break", -45, "break", 18, 0.4], [30, "break", -30, "break", 12, 0.25]],
     "runout_b": [[7, "rel", -20, "break", 10, 0.9], [32, "break", -45, "break", 18, 0.4], [31, "break", -30, "break", 12, 0.25]],
     "lbw": [[11, "rel", -10, "hit", 6, 0.4], [9, "rel", -10, "hit", 6, 0.45], [28, "hit", -12, "hit", 10, 0.2]],
     "milestone": [[21, "rel", -20, "end", 0, 0.75]],
-    # third umpire evidence
-    "rv_runout_bat": [[30, "break", -40, "break", 10, 0.45], [30, "break", -14, "break", 6, 0.15]],
-    "rv_runout_bowl": [[31, "break", -40, "break", 10, 0.45], [31, "break", -14, "break", 6, 0.15]],
-    "rv_lbw": [[5, "hit", -18, "hit", 10, 0.3], [9, "rel", -4, "hit", 6, 0.45]],
-    "rv_caught": [[28, "hit", -12, "hit", 8, 0.18], [5, "hit", -16, "hit", 8, 0.3]],
 }
 const DEEP := [16, 17, 18, 19]
 
@@ -104,6 +100,10 @@ var marks: Dictionary = {}
 var marks_at: Dictionary = {}    # moment -> number of the recorded frame
 var frame_no: int = 0
 var stumps_keep: Array = []
+var manual: bool = false          # the third umpire is choosing the shots
+var zoom_k: float = 1.0
+var near_cam: Array = []
+var mk_im: ImmediateMesh = null
 var ball_keep: Array = []
 var shot_from: float = 0.0
 var shot_to: float = 0.0
@@ -212,6 +212,17 @@ func setup(game: Node) -> void:
     path_mi.material_override = pm
     path_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     g.add_child(path_mi)
+    mk_im = ImmediateMesh.new()
+    var mk := MeshInstance3D.new()
+    mk.mesh = mk_im
+    var mm := StandardMaterial3D.new()
+    mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    mm.vertex_color_use_as_albedo = true
+    mm.cull_mode = BaseMaterial3D.CULL_DISABLED
+    mm.no_depth_test = true
+    mk.material_override = mm
+    mk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    g.add_child(mk)
 
 
 func clear() -> void:
@@ -303,20 +314,20 @@ func event(kind: String, detail: String = "", title: String = "", sub: String = 
     pend_t = 1.1
 
 
-## Show the evidence for a third umpire review. False if there is nothing recorded to show.
-func review(key: String) -> bool:
-    if not enabled or active or rec.size() < 25 or not SEQ.has(key):
-        return false
-    pending = {"key": key, "kind": "review", "detail": "", "title": "", "sub": ""}
-    pend_t = 0.7
-    return true
-
-
 func _begin(p: Dictionary) -> void:
     if rec.size() < 20:
         return
     event_kind = String(p["key"])
     seq = SEQ[event_kind].duplicate()
+    _take_over()
+    lbl_cam.visible = true
+    btn_skip.visible = not unskippable
+    Sfx.play("replay_wipe_swoosh")
+    _start_cam()
+
+
+## Freeze the game's picture as it is and give the screen to the recording.
+func _take_over() -> void:
     _find_marks()
     g.stad.finish_stumps()
     stumps_keep = g.stad.stump_pose()
@@ -328,18 +339,77 @@ func _begin(p: Dictionary) -> void:
     unskippable = false
     active = true
     layer.layer = 40
-    lbl_cam.visible = true
-    btn_skip.visible = not unskippable
-    Sfx.play("replay_wipe_swoosh")
-    _start_cam()
     g.mui.visible = false
     g.marker.visible = false
     g.land_ring.visible = false
+    for dot in g.trail:
+        dot.visible = false
     pos_keep.clear()
     for a in g.all_actors:
         pos_keep[a] = [a.transform, a.pivot.position if a.pivot != null else Vector3.ZERO]
     if g.radar != null:
         g.radar.visible = false
+
+
+## Hand the footage to the third umpire: nothing plays until he asks for a shot.
+func open_review() -> bool:
+    if not enabled or active or rec.size() < 25:
+        return false
+    pending = {}
+    manual = true
+    event_kind = "review"
+    _take_over()
+    lbl_cam.visible = false
+    btn_skip.visible = false
+    cut(7, "rel", -10, "rel", 0, 0.5, 1.0)
+    return true
+
+
+## One shot for the third umpire. Camera -2 is a low camera right beside where the ball is at the end.
+func cut(cam_id: int, from_mark: String, from_off: int, to_mark: String, to_off: int, spd: float, zoom: float) -> void:
+    seq = [[cam_id, from_mark, from_off, to_mark, to_off, spd / SLOW]]
+    seq_i = 0
+    zoom_k = zoom
+    _start_cam()
+    shot_wait = -1.0
+
+
+func close_review() -> void:
+    if active and manual:
+        _end()
+
+
+func clear_marks3d() -> void:
+    mk_im.clear_surfaces()
+
+
+## Lines drawn in the world, as ribbons turned towards the camera: [from, to, colour, half width]
+func marks3d(segs: Array) -> void:
+    mk_im.clear_surfaces()
+    if segs.is_empty():
+        return
+    mk_im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+    for s in segs:
+        var a: Vector3 = s[0]
+        var b: Vector3 = s[1]
+        var side: Vector3 = (b - a).cross(rcam.position - a).normalized() * float(s[3])
+        for v in [a - side, a + side, b + side, a - side, b + side, b - side]:
+            mk_im.surface_set_color(s[2])
+            mk_im.surface_add_vertex(v)
+    mk_im.surface_end()
+
+
+## Where the ball went from the bowler's hand to the moment it met bat or pad.
+func path_points() -> Array:
+    var out: Array = []
+    for k in range(int(marks["rel"]), mini(int(marks["hit"]) + 1, rec.size())):
+        if rec[k]["bv"]:
+            out.append(rec[k]["b"])
+    return out
+
+
+func _cam(i: int) -> Array:
+    return near_cam if i >= CAMS.size() else CAMS[i]
 
 
 ## Finds when the ball was released and when it was hit (or hit the stumps) in the recording.
@@ -372,6 +442,16 @@ func _cam_of(shot: Array) -> int:
     var id: int = int(shot[0])
     if id >= 0:
         return id
+    if id == -2:
+        # a low camera beside where the ball was last seen
+        var at := Vector3.ZERO
+        for k in range(rec.size() - 1, -1, -1):
+            if rec[k]["bv"]:
+                at = rec[k]["b"]
+                break
+        var inward := Vector3(-at.x, 0.0, -at.z).normalized()
+        near_cam = ["Low camera", at + inward * 4.5 + Vector3(0.0, 0.5, 0.0), "fixed", at, 34.0, false]
+        return CAMS.size()
     var bp: Vector3 = rec[rec.size() - 1]["b"]
     var best: int = DEEP[0]
     for d in DEEP:
@@ -382,14 +462,14 @@ func _cam_of(shot: Array) -> int:
 
 func _start_cam() -> void:
     var shot: Array = seq[seq_i]
-    var c: Array = CAMS[_cam_of(shot)]
+    var c: Array = _cam(_cam_of(shot))
     var last: float = float(rec.size() - 1)
     shot_from = clampf(float(marks[shot[1]]) + float(shot[2]), 0.0, last)
     shot_to = clampf(float(marks[shot[3]]) + float(shot[4]), minf(shot_from + 12.0, last), last)
     speed = float(shot[5]) * SLOW
     play_t = shot_from
     snap = true
-    lbl_cam.text = "THIRD UMPIRE  ·  " + String(c[0]).to_upper() if event_kind.begins_with("rv_") else "REPLAY"
+    lbl_cam.text = "REPLAY"
     rcam.fov = float(c[4])
     rcam.current = true
     hold_t = 0.0
@@ -405,6 +485,10 @@ func skip() -> void:
 
 
 func _end() -> void:
+    var was_review: bool = manual
+    manual = false
+    zoom_k = 1.0
+    mk_im.clear_surfaces()
     active = false
     if g.tv != null:
         g.tv.wipe()
@@ -427,7 +511,8 @@ func _end() -> void:
     path_im.clear_surfaces()
     g.cam.current = true
     g.mui.visible = true
-    g.after_replay(String(event_kind))
+    if not was_review:
+        g.after_replay(String(event_kind))
 
 
 func step(delta: float) -> void:
@@ -437,7 +522,7 @@ func step(delta: float) -> void:
     if play_t >= shot_to:
         play_t = shot_to
         hold_t += delta
-        if hold_t > HOLD:
+        if hold_t > HOLD and not manual:
             seq_i += 1
             if seq_i >= seq.size():
                 _end()
@@ -490,7 +575,7 @@ func step(delta: float) -> void:
 
 
 func _move_cam(bp: Vector3, i: int, delta: float) -> void:
-    var c: Array = CAMS[_cam_of(seq[seq_i])]
+    var c: Array = _cam(_cam_of(seq[seq_i]))
     var mode: String = String(c[2])
     var look: Vector3 = c[3]
     var pos: Vector3 = c[1]
@@ -511,14 +596,14 @@ func _move_cam(bp: Vector3, i: int, delta: float) -> void:
     rcam.position = rcam.position.lerp(pos, 0.2) if (not snap and (mode == "follow" or mode == "follow_high")) else pos
     snap = false
     var zoom: float = clampf((play_t - shot_from) / maxf(shot_to - shot_from, 1.0), 0.0, 1.0)
-    rcam.fov = float(c[4]) * (1.0 - 0.08 * zoom)
+    rcam.fov = float(c[4]) * zoom_k * (1.0 - 0.08 * zoom)
     if rcam.position.distance_to(look_s) > 0.3:
         rcam.look_at(look_s, Vector3.UP if mode != "top" else Vector3(0, 0, -1))
     path_im.clear_surfaces()
     var seen: int = 0
     for k in range(0, i + 1):
         seen += 1 if (rec[k] as Dictionary)["bv"] else 0
-    if bool(c[5]) and seen > 1:
+    if bool(c[5]) and seen > 1 and not manual:
         path_im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
         for k in range(0, i + 1):
             var f2: Dictionary = rec[k]

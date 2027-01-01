@@ -12,6 +12,9 @@ signal hit_pressed
 signal leave_pressed
 signal run_pressed
 signal cancel_run_pressed
+signal dive_pressed
+signal throw_end_picked(end)
+signal catch_pressed
 signal advance_changed(on)
 signal land_moved(v)
 signal stance_changed
@@ -47,6 +50,12 @@ var btn_hit = null
 var btn_leave = null
 var btn_run = null
 var btn_cancel = null
+var btn_sprint = null
+var btn_dive = null
+var btn_end_k = null
+var btn_end_b = null
+var btn_catch = null
+var catch_eta: float = 0.0       # seconds until the ball gets to the fielder
 var nat_sign: float = 1.0
 var off_mul: float = 1.0
 var ask_panel: PanelContainer
@@ -218,6 +227,21 @@ func _build_controls() -> void:
     btn_cancel.accent = or_
     btn_cancel.pressed.connect(func(): cancel_run_pressed.emit())
     _place(btn_cancel, false, 32.0, 168.0)
+    btn_sprint = Ctl.RoundBtn.new("SPRINT", true).rect(160.0)
+    _place(btn_sprint, true, 32.0, 440.0)
+    btn_dive = Ctl.RoundBtn.new("DIVE", false).rect(160.0)
+    btn_dive.pressed.connect(func(): dive_pressed.emit())
+    _place(btn_dive, true, 32.0, 544.0)
+    btn_end_k = Ctl.RoundBtn.new("THROW: KEEPER", true).rect(232.0)
+    btn_end_k.toggled.connect(func(_o: bool): _pick_end("k"))
+    _place(btn_end_k, false, 32.0, 440.0)
+    btn_end_b = Ctl.RoundBtn.new("THROW: BOWLER", true).rect(232.0)
+    btn_end_b.toggled.connect(func(_o: bool): _pick_end("b"))
+    _place(btn_end_b, false, 32.0, 544.0)
+    btn_catch = Ctl.RoundBtn.new("CATCH", false, 66.0)
+    btn_catch.pressed.connect(func(): catch_pressed.emit())
+    btn_catch.draw.connect(_draw_catch_ring)
+    _place(btn_catch, true, 60.0, 300.0)
     timing_bar = Ctl.TimingBar.new()
     _place(timing_bar, false, 130.0, 42.0)
 
@@ -355,6 +379,44 @@ func show_bat_controls(v: bool, pro: bool, timing: bool = true, adv: bool = true
 func show_run_controls(run_v: bool, cancel_v: bool) -> void:
     btn_run.visible = run_v
     btn_cancel.visible = cancel_v
+    btn_sprint.visible = run_v or cancel_v
+    btn_dive.visible = cancel_v
+    if not run_v and not cancel_v:
+        btn_sprint.set_on(false)
+
+
+func get_sprint() -> bool:
+    return bool(btn_sprint.on)
+
+
+func _pick_end(end: String) -> void:
+    btn_end_k.set_on(end == "k")
+    btn_end_b.set_on(end == "b")
+    throw_end_picked.emit(end)
+
+
+## Fielding side: which end the throw goes to.
+func show_throw_choice(v: bool) -> void:
+    if v == btn_end_k.visible:
+        return
+    btn_end_k.visible = v
+    btn_end_b.visible = v
+    if not v:
+        btn_end_k.set_on(false)
+        btn_end_b.set_on(false)
+
+
+## A ring closes on the button as the ball comes down: tap when it is nearly shut.
+func show_catch(eta: float) -> void:
+    catch_eta = eta
+    btn_catch.visible = eta > 0.0
+    btn_catch.queue_redraw()
+
+
+func _draw_catch_ring() -> void:
+    var r: float = btn_catch.size.x * 0.5
+    var grow: float = clampf(catch_eta - 0.25, 0.0, 2.0) * 55.0
+    btn_catch.draw_arc(Vector2(r, r), r + 4.0 + grow, 0.0, TAU, 48, Color(0.3, 1.0, 0.5) if catch_eta <= 0.5 else Color(1, 1, 1, 0.8), 4.0)
 
 
 func reset_toggles() -> void:
