@@ -77,7 +77,7 @@ void fragment() {
         float g = grain(p * 2100.0);
         float strands = 0.72 + 0.56 * grain(vec2(x * 1500.0, y * 600.0));
         float b = max(max(cheek * beard_cheek, chin * beard_chin), tache * beard_tache);
-        float cover = b >= 0.5 ? b * clamp(0.8 + 0.4 * g, 0.0, 1.0) : b * step(0.42, g) * 1.6;
+        float cover = b >= 0.5 ? b * clamp(0.8 + 0.4 * g, 0.0, 1.0) : b * (0.65 + 0.7 * g);   // stubble is a shadow, not dots
         col = mix(col, dark * strands, clamp(cover, 0.0, 0.97) * (1.0 - lips) * skin_only * face);
 
         // eyebrows

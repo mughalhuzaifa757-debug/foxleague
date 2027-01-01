@@ -202,6 +202,10 @@ func run() -> void:
     sc._on_edit(2)
     await wait(1.0)
     await shot("editor")
+    sc._show_tab(2)
+    await get_tree().create_timer(0.4).timeout
+    await shot("editor_face")
+    sc._show_tab(0)
     sc.show_panel("lineup")
     sc._refresh_setup()
     sc.show_panel("setup")

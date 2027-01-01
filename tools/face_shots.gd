@@ -43,7 +43,9 @@ func _run() -> void:
     looks.append([3, {"beard": 0, "hair": 2, "ears": 3}, 0.0])
     looks.append([3, {"hair": 5, "beard": 3}, 0.8])
     for n in looks.size():
+        var t0: int = Time.get_ticks_msec()
         var a: Node3D = assets.make_actor(int(looks[n][0]), Color(0.1, 0.35, 0.7), Color(0.9, 0.8, 0.2), {"lod": "m", "height": 1.75, "face": looks[n][1]})
+        print("FACES actor built in %d ms" % (Time.get_ticks_msec() - t0))
         vp.add_child(a)
         a.face_dir(Vector3(sin(float(looks[n][2])), 0.0, cos(float(looks[n][2]))))
         a.play("general_idle", true, 1.0, 0.0, 0.0)
