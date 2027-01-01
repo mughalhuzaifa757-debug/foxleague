@@ -4,7 +4,7 @@ extends CanvasLayer
 const Gui := preload("res://gui.gd")
 const TIPS := [
     "Watch the pitch marker early to time your front-foot drives through the gap.",
-    "Tap the speed bar near the top for pace, but the red part is a no ball.",
+    "Press BOWL when the speed bar is near the top for pace, but the red part is a no ball.",
     "Change the field before the over when a batter keeps finding the same gap.",
     "A lofted shot clears the ring, but a mistimed one goes straight to a fielder.",
     "Pull the swing ball further to one side for more movement after it lands.",

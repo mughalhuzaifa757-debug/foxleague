@@ -5,7 +5,7 @@ extends Node
 const FPS: float = 30.0
 const SLOW := 0.65    # every replay shot runs at this share of its listed speed
 const HOLD := 0.9     # seconds the picture stays on the last frame of a shot
-const MAXF: int = 260
+const MAXF: int = 480
 
 # name, position, mode, fov, track (draw the ball path)
 # modes: ball = look at ball, fixed = look at `look`, follow = ride behind the ball, top = look straight down at the ball
@@ -42,23 +42,26 @@ const CAMS: Array = [
     ["Crowd cam", Vector3(0.0, 2.0, 0.0), "fixed", Vector3(0, 8.0, 70), 55.0, false],
     ["Square crease, batting end", Vector3(11.0, 0.8, 8.84), "fixed", Vector3(0, 0.5, 9.2), 24.0, false],
     ["Square crease, bowling end", Vector3(11.0, 0.8, -8.84), "fixed", Vector3(0, 0.5, -9.2), 24.0, false],
+    ["Run-out cam, bowling end", Vector3(7.0, 2.0, -12.0), "fixed", Vector3(0, 0.6, -10), 36.0, false],
 ]
 
 # The director's running order for each event: [camera, from mark, offset, to mark, offset, speed].
-# Marks are frames: "rel" = ball released, "hit" = ball met bat, pad or stumps, "end" = last frame.
+# Marks are frames: "rel" = ball released, "hit" = ball met bat, pad or stumps, "break" = wicket
+# broken by a fielder, "end" = last frame.
 # Offsets are frames (30 a second). Camera -1 = the deep camera nearest to where the ball finished.
 const SEQ := {
     "four": [[7, "rel", -30, "end", 0, 0.8], [5, "hit", -18, "hit", 14, 0.4], [-1, "hit", 0, "end", 0, 0.75]],
     "six": [[7, "rel", -30, "hit", 24, 0.85], [5, "hit", -18, "hit", 14, 0.4], [-1, "hit", 0, "end", 0, 0.75]],
     "bowled": [[7, "rel", -36, "hit", 14, 0.85], [23, "hit", -16, "hit", 30, 0.4], [5, "hit", -14, "hit", 26, 0.4]],
     "caught": [[7, "rel", -30, "end", 0, 0.8], [5, "hit", -16, "hit", 12, 0.4], [-1, "hit", 0, "end", 0, 0.85]],
-    "stumped": [[7, "rel", -30, "hit", 20, 0.85], [24, "hit", -18, "end", 0, 0.35], [21, "hit", -14, "end", 0, 0.4]],
-    "runout": [[7, "rel", -20, "end", 0, 0.9], [24, "end", -60, "end", 0, 0.4], [5, "end", -45, "end", 0, 0.25]],
+    "stumped": [[7, "rel", -30, "break", 10, 0.85], [24, "hit", -14, "break", 15, 0.35], [21, "hit", -10, "break", 15, 0.4]],
+    "runout": [[7, "rel", -20, "break", 10, 0.9], [24, "break", -45, "break", 18, 0.4], [30, "break", -30, "break", 12, 0.25]],
+    "runout_b": [[7, "rel", -20, "break", 10, 0.9], [32, "break", -45, "break", 18, 0.4], [31, "break", -30, "break", 12, 0.25]],
     "lbw": [[11, "rel", -10, "hit", 6, 0.4], [9, "rel", -10, "hit", 6, 0.45], [28, "hit", -12, "hit", 10, 0.2]],
     "milestone": [[21, "rel", -20, "end", 0, 0.75]],
     # third umpire evidence
-    "rv_runout_bat": [[30, "end", -45, "end", 0, 0.45], [30, "end", -18, "end", 0, 0.18]],
-    "rv_runout_bowl": [[31, "end", -45, "end", 0, 0.45], [31, "end", -18, "end", 0, 0.18]],
+    "rv_runout_bat": [[30, "break", -40, "break", 10, 0.45], [30, "break", -14, "break", 6, 0.15]],
+    "rv_runout_bowl": [[31, "break", -40, "break", 10, 0.45], [31, "break", -14, "break", 6, 0.15]],
     "rv_lbw": [[5, "hit", -18, "hit", 10, 0.3], [9, "rel", -4, "hit", 6, 0.45]],
     "rv_caught": [[28, "hit", -12, "hit", 8, 0.18], [5, "hit", -16, "hit", 8, 0.3]],
 }
@@ -98,6 +101,10 @@ var test_mode: bool = false
 var hold_t: float = 0.0
 var final_banner: Array = []
 var marks: Dictionary = {}
+var marks_at: Dictionary = {}    # moment -> number of the recorded frame
+var frame_no: int = 0
+var stumps_keep: Array = []
+var ball_keep: Array = []
 var shot_from: float = 0.0
 var shot_to: float = 0.0
 var look_s: Vector3 = Vector3.ZERO
@@ -210,6 +217,16 @@ func setup(game: Node) -> void:
 func clear() -> void:
     rec.clear()
     pending = {}
+    marks_at.clear()
+    frame_no = 0
+
+
+func mark(nm: String) -> void:
+    marks_at[nm] = frame_no
+
+
+func marked(nm: String) -> bool:
+    return marks_at.has(nm)
 
 
 ## A broadcast banner (the eleven states: four, six, wicket, milestone, toss, lineup, potm, replay, end_over, innings_break, match_result).
@@ -251,11 +268,12 @@ func record(delta: float) -> void:
     if acc < 1.0 / FPS:
         return
     acc = 0.0
-    var fr := {"b": g.ball_node.position, "bv": g.ball_node.visible, "a": []}
+    var fr := {"b": g.ball_node.position, "bv": g.ball_node.visible, "a": [], "st": g.stad.stump_pose()}
     for a in g.all_actors:
         if a.visible:
             fr["a"].append([a, a.transform, a.cur_h, a.cur_q.duplicate(), a.grip_w, a.ov_name, a.ov_t, a.aim_now, a.pivot.position if a.pivot != null else Vector3.ZERO])
     rec.append(fr)
+    frame_no += 1
     if rec.size() > MAXF:
         rec.pop_front()
     if not pending.is_empty():
@@ -273,6 +291,8 @@ func event(kind: String, detail: String = "", title: String = "", sub: String = 
     var key: String = kind
     if kind == "wicket":
         key = detail if SEQ.has(detail) else "caught"
+        if key == "runout" and g.break_end == "bowl":
+            key = "runout_b"
     if not SEQ.has(key):
         return
     if kind == "four" or kind == "six" or kind == "wicket":
@@ -298,6 +318,9 @@ func _begin(p: Dictionary) -> void:
     event_kind = String(p["key"])
     seq = SEQ[event_kind].duplicate()
     _find_marks()
+    g.stad.finish_stumps()
+    stumps_keep = g.stad.stump_pose()
+    ball_keep = [g.ball_node.position, g.ball_node.visible]
     if g.tv != null:
         g.tv.cancel()
         g.tv.wipe()
@@ -310,6 +333,8 @@ func _begin(p: Dictionary) -> void:
     Sfx.play("replay_wipe_swoosh")
     _start_cam()
     g.mui.visible = false
+    g.marker.visible = false
+    g.land_ring.visible = false
     pos_keep.clear()
     for a in g.all_actors:
         pos_keep[a] = [a.transform, a.pivot.position if a.pivot != null else Vector3.ZERO]
@@ -337,7 +362,10 @@ func _find_marks() -> void:
             break
     if hit < 0:
         hit = mini(rel + 20, last)
-    marks = {"rel": rel, "hit": hit, "end": last}
+    marks = {"rel": rel, "hit": hit, "end": last, "break": last}
+    # the moments the game reported are exact: prefer them to what the picture suggests
+    for nm in marks_at:
+        marks[nm] = clampi(int(marks_at[nm]) - (frame_no - rec.size()), 0, last)
 
 
 func _cam_of(shot: Array) -> int:
@@ -392,6 +420,10 @@ func _end() -> void:
     pos_keep.clear()
     lbl_cam.visible = false
     btn_skip.visible = false
+    g.stad.set_stump_pose(stumps_keep)
+    if ball_keep.size() == 2:
+        g.ball_node.position = ball_keep[0]
+        g.ball_node.visible = ball_keep[1]
     path_im.clear_surfaces()
     g.cam.current = true
     g.mui.visible = true
@@ -449,6 +481,7 @@ func step(delta: float) -> void:
     var bp: Vector3 = (fr["b"] as Vector3).lerp(nx["b"], w)
     g.ball_node.position = bp
     g.ball_node.visible = fr["bv"]
+    g.stad.set_stump_pose(fr["st"])
     _move_cam(bp, i, delta)
     if shot_wait >= 0.0:
         shot_wait -= delta

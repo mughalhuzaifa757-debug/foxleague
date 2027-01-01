@@ -558,6 +558,29 @@ func _stump_frame(t: float, end: String) -> void:
         n.basis = Basis(Quaternion(q.z * sgn, q.y, -q.x * sgn, q.w))
 
 
+## Where every stump and bail is now, so that replays show the wicket as it was at that moment.
+func stump_pose() -> Array:
+    var out: Array = []
+    for end in ["bat", "bowl"]:
+        for n in stumps[end]:
+            out.append((n as Node3D).transform)
+    return out
+
+
+func set_stump_pose(pose: Array) -> void:
+    var i: int = 0
+    for end in ["bat", "bowl"]:
+        for n in stumps[end]:
+            if i < pose.size():
+                (n as Node3D).transform = pose[i]
+            i += 1
+
+
+func finish_stumps() -> void:
+    if stump_tw != null and stump_tw.is_valid():
+        stump_tw.custom_step(30.0)
+
+
 func reset_stumps() -> void:
     if stump_tw != null and stump_tw.is_valid():
         stump_tw.kill()

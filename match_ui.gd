@@ -19,6 +19,7 @@ signal stance_changed
 const UI := preload("res://ui_kit.gd")
 const ScoreBarS := preload("res://score_bar.gd")
 const Ctl := preload("res://controls.gd")
+const Gui := preload("res://gui.gd")
 
 var theme_ref: Theme
 var capture: Control
@@ -387,10 +388,17 @@ func _build_ask() -> void:
     ask_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
     ask_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
     ask_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+    var style: StyleBoxFlat = Gui.box(Gui.PANEL, 18, Gui.ORANGE, 2)
+    style.content_margin_left = 24
+    style.content_margin_right = 24
+    style.content_margin_top = 18
+    style.content_margin_bottom = 20
+    ask_panel.add_theme_stylebox_override("panel", style)
     var vb := VBoxContainer.new()
     vb.add_theme_constant_override("separation", 10)
     ask_panel.add_child(vb)
-    ask_title = UI.label("", 34, UI.ACCENT)
+    ask_title = UI.label("", 30, Gui.ORANGE)
+    ask_title.add_theme_font_override("font", Gui.bold())
     vb.add_child(ask_title)
     ask_scroll = ScrollContainer.new()
     ask_scroll.custom_minimum_size = Vector2(760, 60)
@@ -419,7 +427,15 @@ func ask(tag: String, title: String, body: String, options: Array, body_height: 
     for c in ask_buttons.get_children():
         c.queue_free()
     for i in options.size():
-        ask_buttons.add_child(UI.button(String(options[i]), _on_ask_button.bind(i), 760.0, bh))
+        var b: Button = UI.button(String(options[i]).to_upper(), _on_ask_button.bind(i), 760.0, bh)
+        b.add_theme_font_override("font", Gui.bold())
+        b.add_theme_font_size_override("font_size", 19)
+        for k in ["normal", "hover", "focus"]:
+            var fill: Color = Gui.ORANGE if i == 0 else Gui.ROW
+            b.add_theme_stylebox_override(k, Gui.box(Color(0, 0, 0, 0) if k == "focus" else fill, 12, Color(1, 1, 1, 0.75) if i == 0 else Gui.EDGE, 2 if i == 0 else 1))
+        b.add_theme_stylebox_override("pressed", Gui.box(Gui.ORANGE.darkened(0.2), 12, Color.WHITE, 2))
+        b.add_theme_color_override("font_pressed_color", Color.WHITE)
+        ask_buttons.add_child(b)
     ask_panel.visible = true
 
 

@@ -129,7 +129,8 @@ class SpringBall extends Base:
         _text(caption, Vector2(0, size.y - 10.0), 13, Color(1, 1, 1, 0.8), size.x)
 
 
-## A bar with a marker that runs to and fro. Tap to stop it and bowl. The red end is a no-ball.
+## A bar with a marker that runs to and fro. It only shows the pace: the BOWL button stops it.
+## The red end is a no-ball.
 class SpeedBar extends Base:
     signal stopped(v)
     var v: float = 0.0
@@ -140,7 +141,7 @@ class SpeedBar extends Base:
 
     func _init() -> void:
         custom_minimum_size = Vector2(68, 300)
-        mouse_filter = Control.MOUSE_FILTER_STOP
+        mouse_filter = Control.MOUSE_FILTER_IGNORE
         set_process(false)
 
     func start() -> void:
@@ -165,15 +166,6 @@ class SpeedBar extends Base:
             v = 0.0
             dir = 1.0
         queue_redraw()
-
-    func _gui_input(ev: InputEvent) -> void:
-        if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and (ev as InputEventMouseButton).pressed:
-            if running:
-                running = false
-                set_process(false)
-                queue_redraw()
-                stopped.emit(v)
-            accept_event()
 
     func is_no_ball() -> bool:
         return v >= NB_START
