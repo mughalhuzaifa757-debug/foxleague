@@ -1,0 +1,22 @@
+Godot Engine v4.6.stable.official.89cea1439 - https://godotengine.org
+
+SIM timing spread 0.05 s
+SIM bat_defensive_front_foot middle 60% good 35% edge_out 2% edge_in 2% top 0% bottom 0% leading 0% splice 0% miss 0%
+SIM bat_drive_cover middle 45% good 41% edge_out 6% edge_in 6% top 0% bottom 0% leading 0% splice 0% miss 1%
+SIM bat_drive_straight middle 46% good 40% edge_out 6% edge_in 7% top 0% bottom 0% leading 0% splice 0% miss 1%
+SIM bat_cut_square middle 45% good 40% edge_out 7% edge_in 6% top 0% bottom 0% leading 0% splice 0% miss 1%
+SIM bat_pull_short middle 35% good 38% edge_out 9% edge_in 10% top 3% bottom 0% leading 1% splice 0% miss 3%
+SIM bat_flick_leg middle 44% good 39% edge_out 6% edge_in 7% top 0% bottom 0% leading 2% splice 0% miss 1%
+SIM bat_sweep_slog middle 37% good 40% edge_out 9% edge_in 9% top 1% bottom 0% leading 0% splice 0% miss 4%
+SIM bat_drive_lofted_straight middle 37% good 40% edge_out 10% edge_in 9% top 0% bottom 1% leading 0% splice 0% miss 3%
+SIM timing spread 0.09 s
+SIM bat_defensive_front_foot middle 41% good 52% edge_out 3% edge_in 3% top 0% bottom 0% leading 0% splice 0% miss 1%
+SIM bat_drive_cover middle 30% good 52% edge_out 7% edge_in 7% top 0% bottom 0% leading 0% splice 0% miss 3%
+SIM bat_drive_straight middle 32% good 51% edge_out 7% edge_in 8% top 0% bottom 0% leading 0% splice 0% miss 3%
+SIM bat_cut_square middle 32% good 52% edge_out 7% edge_in 7% top 0% bottom 0% leading 0% splice 0% miss 2%
+SIM bat_pull_short middle 24% good 38% edge_out 8% edge_in 7% top 12% bottom 0% leading 5% splice 0% miss 5%
+SIM bat_flick_leg middle 31% good 43% edge_out 6% edge_in 6% top 0% bottom 0% leading 10% splice 0% miss 3%
+SIM bat_sweep_slog middle 26% good 41% edge_out 9% edge_in 8% top 11% bottom 0% leading 0% splice 0% miss 5%
+SIM bat_drive_lofted_straight middle 29% good 48% edge_out 9% edge_in 9% top 0% bottom 0% leading 0% splice 0% miss 5%
+[FOX] Assets loaded: 50 characters, 115 clips, 12 hand poses.
+[FOX] sounds loaded: 34
